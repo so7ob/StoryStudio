@@ -1,0 +1,53 @@
+# Episode workspaces, local review outputs and private archives
+work/
+out/
+artifacts/
+private/
+*.zip
+*.tgz
+*.tar
+*.tar.gz
+*.7z
+*.bundle
+*.log
+*.jsonl
+
+# Local secrets, browser state and developer configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.har
+cookies*
+storageState.json
+browser-profile*/
+.geckodriver*
+.codex/*
+!.codex/agents/
+.codex/agents/*
+!.codex/agents/*.toml
+.vscode/
+.idea/
+.DS_Store
+
+# Python and build artifacts
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+build/
+dist/
+*.egg-info/
+
+# Local storage is never a source of religious evidence
+*.sqlite*
+*.db
+*.pdf
