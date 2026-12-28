@@ -1,0 +1,28 @@
+{
+  "102": {
+    "title": "محاضرات رمضانية في تقريب معاني الآيات القرآنية",
+    "author": "محمد بن عبد الله عوض المؤيدي",
+    "edition": "مكتبة أهل البيت (ع)، الطبعة الثانية، 1440 هـ",
+    "book_url": "https://ziydia.com/book/102",
+    "author_url": "https://ziydia.com/authors/13",
+    "school": "zaydi",
+    "pages": {
+      "4.489": "https://ziydia.com/book/102/page/2529/4",
+      "4.490": "https://ziydia.com/book/102/page/2530/4",
+      "4.491": "https://ziydia.com/book/102/page/2531/4",
+      "4.492": "https://ziydia.com/book/102/page/2532/4"
+    }
+  },
+  "182": {
+    "title": "تفسير الثمرات اليانعة",
+    "author": "يوسف بن أحمد الثلائي",
+    "edition": "نسخة المكتبة الزيدية الإلكترونية، لم تُتحقق بيانات الطبعة الورقية",
+    "book_url": "https://ziydia.com/book/182",
+    "author_url": "https://ziydia.com/authors/53",
+    "school": "zaydi",
+    "pages": {
+      "5.446": "https://ziydia.com/book/182/page/2541/5",
+      "5.447": "https://ziydia.com/book/182/page/2542/5"
+    }
+  }
+}
