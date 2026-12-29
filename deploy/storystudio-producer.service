@@ -1,0 +1,14 @@
+[Unit]
+Description=StoryStudio A01 local production planner
+
+[Service]
+Type=exec
+WorkingDirectory=%h/StoryStudio
+ExecStart=/bin/sh ./start-producer.sh
+UMask=0077
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
