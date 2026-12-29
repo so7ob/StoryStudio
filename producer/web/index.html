@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="token" content="__TOKEN__" />
+    <title>مدير الإنتاج · استوديو الحكاية</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/studio.css" />
+    <script src="/studio-plus.js" defer></script>
+    <script src="/studio.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap top">
+        <div class="brand">
+          <img src="/mark.svg" alt="" width="46" height="46" /><span
+            >استوديو الحكاية<small>STORY STUDIO</small></span
+          >
+        </div>
+        <nav>
+          <button id="desk" class="on">مدير الإنتاج</button
+          ><button id="history">الخطط المحفوظة <b id="count">٠</b></button>
+        </nav>
+        <span class="local"><i></i> محلي على جهازك</span>
+      </div>
+    </header>
+    <main class="wrap">
+      <div role="alert" id="error" hidden></div>
+      <section id="editor" hidden>
+        <div class="hero">
+          <div>
+            <span class="eyebrow"><bdi>A01</bdi>　/　مدير الإنتاج</span>
+            <h1 id="title">ما حكايتك اليوم؟</h1>
+            <p>اكتب موضوعًا واحدًا لنضع له خطة سرد وتصوير، ونتفق على ما يحتاج إلى توثيق.</p>
+          </div>
+        </div>
+        <form id="form" class="card">
+          <div class="row">
+            <label for="topic">موضوع القصة</label><small dir="ltr" id="charCount">٠ / ٢٤٠</small>
+          </div>
+          <textarea
+            id="topic"
+            name="topic"
+            rows="2"
+            placeholder="مثلاً، أصحاب الجنة في سورة القلم"
+            maxlength="240"
+            minlength="3"
+          ></textarea>
+          <div class="examples">
+            <small>جرّب فكرة</small><button type="button" id="elephant">أصحاب الفيل</button
+            ><button type="button" id="garden">أصحاب الجنة</button>
+            <button type="button" id="well">جرس البئر</button
+            ><button type="button" id="key">مفتاح سوق صنعاء</button>
+          </div>
+          <div class="grid">
+            <label>تصنيف القصة<select name="category" id="category"></select></label>
+            <label
+              >مدة السرد<select name="duration" id="duration">
+                <option value="0">حسب المعنى</option>
+                <option value="60">دقيقة</option>
+                <option value="120">دقيقتان</option>
+                <option value="180">٣ دقائق</option>
+                <option value="300">٥ دقائق</option>
+                <option value="324">٥ دقائق و٢٤ ثانية</option>
+                <option value="custom">مدة بالثواني</option>
+              </select></label
+            >
+            <label>مشاركتك<select name="mode" id="mode"></select></label>
+          </div>
+          <label id="customDuration" hidden
+            >عدد الثواني<input name="seconds" type="number" min="1" max="86400"
+          /></label>
+          <label class="check"
+            ><input type="checkbox" name="religious" />تحتوي القصة على مادة دينية تتطلب التوثيق من المكتبة
+            الزيدية</label
+          >
+          <details id="more">
+            <summary>الجمهور واللغة وخيارات السرد <span id="defaults"></span></summary>
+            <div class="grid">
+              <label>الجمهور<select id="audience" name="audience"></select></label>
+              <label>اللغة<select id="language" name="language"></select></label>
+              <label id="dialect"
+                >نسبة اللهجة اليمنية ٪<input type="number" min="0" max="100" name="yemeni" value="15"
+              /></label>
+              <label>أسلوب السرد<select id="style" name="style"></select></label>
+              <label
+                >عدد اللوحات<input
+                  type="number"
+                  min="1"
+                  max="20000"
+                  name="panels"
+                  placeholder="يُقدّر حسب المدة"
+              /></label>
+              <label>تصنيف إضافي<select id="extra" name="extra"></select></label>
+            </div>
+            <label
+              >الهدف من الحكاية<input
+                type="text"
+                name="goal"
+                maxlength="300"
+                placeholder="ما الذي تريد أن يبقى مع المشاهد؟"
+            /></label>
+            <label
+              >ملاحظات لمدير الإنتاج<textarea
+                rows="2"
+                name="notes"
+                maxlength="800"
+                placeholder="أضف تفاصيل الجمهور أو النمط المخصص هنا"
+              ></textarea>
+            </label>
+          </details>
+          <div id="format"></div>
+          <div class="row end">
+            <div>
+              <p id="policy"></p>
+              <small id="engine"></small>
+            </div>
+            <div class="actions">
+              <button type="button" id="cancelEdit" hidden>رجوع</button
+              ><button type="submit" class="main" id="start">إعداد الخطة ←</button>
+            </div>
+          </div>
+        </form>
+        <label class="importer"
+          >استيراد مدخلات خطة سابقة فقط <input type="file" id="import" accept=".json"
+        /></label>
+      </section>
+      <section id="plan" hidden aria-live="polite"></section>
+      <section id="archive" hidden></section>
+      <footer>
+        استوديو الحكاية　 /　مرحلة التخطيط فقط　 ·　لا بحث حي أو توليد وسائط أو نشر في هذه النسخة
+      </footer>
+    </main>
+    <dialog id="confirm">
+      <h2>إغلاق الخطة الحالية؟</h2>
+      <p>ستبقى نسخة في الخطط المحفوظة، ويمكنك إعداد قصة جديدة.</p>
+      <form method="dialog" class="actions">
+        <button value="cancel">رجوع</button><button value="close" class="main">حفظ وإغلاق</button>
+      </form>
+    </dialog>
+  </body>
+</html>

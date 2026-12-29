@@ -12,7 +12,10 @@ class Tests(unittest.TestCase):
         st.validate(self.d)
         self.assertEqual(sum(len(x['narration'].split()) for x in self.d['scenes']),134)
         files=list((base/'.codex/agents').glob('*.toml'))
-        self.assertEqual(len(files),9)
+        self.assertEqual({p.stem for p in files}, {
+            "art_director", "evidence_reviewer", "release_reviewer", "scene_director",
+            "series_editor", "source_reader", "story_writer", "video_editor", "voice_director", "producer",
+        })
         for p in files:
             x=tomllib.loads(p.read_text(encoding='utf-8'))
             self.assertEqual(x['name'],p.stem)
