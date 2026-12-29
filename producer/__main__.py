@@ -216,20 +216,29 @@ def main():
                         help="Run a short A01 story using ChatGPT. Consumes account usage.")
     checks.add_argument("--check-astra-trilogy", dest="check", action="store_const", const="trilogy",
                         help="Run the three shop stories sequentially via ChatGPT. Consumes account usage.")
+    checks.add_argument("--resume-astra-trilogy", metavar="RUN_ID",
+                        help="Verify saved stories and run only unfinished stories via ChatGPT.")
+    checks.add_argument("--inspect-astra-trilogy", metavar="RUN_ID",
+                        help="Verify a trilogy on disk without sending any story.")
     checks.add_argument("--verify-astra-last", dest="check", action="store_const", const="saved",
                         help="Check the most recently saved A01 plan without sending any text.")
     args = parser.parse_args()
+    run_id = None
+    if args.resume_astra_trilogy is not None:
+        args.check, run_id = "trilogy", args.resume_astra_trilogy
+    if args.inspect_astra_trilogy is not None:
+        args.check, run_id = "inspect", args.inspect_astra_trilogy
     if args.check:
         from .astra_verify import diagnostic
         work = ROOT / "work"
         if args.check in ("live", "trilogy"):
             try:
                 with Access(work / "producer").lock():
-                    return diagnostic(args.check, work)
+                    return diagnostic(args.check, work, run_id)
             except Failure:
                 print("أوقف واجهة A01 أو انتظر اكتمال الاختبار الحالي.", file=sys.stderr)
                 return 2
-        return diagnostic(args.check, work)
+        return diagnostic(args.check, work, run_id)
     if not 0 <= args.port <= 65535:
         parser.error("Invalid port")
     root = ROOT / "work"

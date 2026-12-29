@@ -1,5 +1,6 @@
 """Explicit diagnostics. Never choose a demo plan as evidence of a fresh model run."""
 import json
+import re
 import secrets
 import sys
 import tempfile
@@ -7,7 +8,8 @@ import time
 from pathlib import Path
 
 from .astra import Astra, Blocked, EFFORT, MODEL, PROVIDER, check
-from .manager import Manager, plan_digest
+from .manager import ID, Manager, load, plan_digest
+from .spec import brief
 
 
 def verify(plan):
@@ -62,6 +64,7 @@ def verify(plan):
         evidence.append({
             "phase": row.get("phase"), "accepted": row["accepted"],
             "task": row["task"], "thread_id": r["thread_id"], "turn_id": r["turn_id"], "status": r["status"],
+            **({"catalog": r["catalog"]} if "catalog" in r else {}),
             "usage": r.get("usage") or None, "answer_sha256": row["answer_sha256"],
         })
     check(len(turns) == len(rows) and seen == [c["id"] for c in cards],
@@ -96,18 +99,104 @@ def live():
         return verify(s)
 
 
-def trilogy(work):
-    """Create three independent plans in a private run folder, in sequence."""
-    from .trilogy import NAMES, briefs
+def _trial_proof(saved, path, reports):
+    proof = verify(saved)
+    check(not any(saved[k] for k in ("approved", "plan_approved", "exported", "handoff"))
+          and not any(step["dispatched"] for step in saved["steps"])
+          and proof["revision"] == 7
+          and all(not {c[k] for c in proof["calls"]} & {c[k] for r in reports.values() for c in r["calls"]}
+                  for k in ("thread_id", "turn_id"))
+          and [r["phase"] for r in proof["calls"] if r["accepted"]][:4] == ["discover", "jury", "counter", "compare"]
+          and {"refine", "rebuild"} & {r["phase"] for r in proof["calls"] if r["accepted"]},
+          "لم يثبت استقلال الجلسات أو اكتمال دورة الإخراج ومراجعة المالك.")
+    return dict(proof, path=str(path), title=saved["info"]["astra"]["title"], digest=saved["digest"])
 
-    root = work / "astra-trials" / secrets.token_hex(8)
-    root.mkdir(mode=0o700, parents=True)
+
+def _trial_root(work, run_id):
+    parent = work / "astra-trials"
+    check(not parent.is_symlink(), "مسار مجلد التجارب غير صالح.")
+    if run_id is None:
+        root = parent / secrets.token_hex(8)
+        root.mkdir(mode=0o700, parents=True)
+        return root
+    check(isinstance(run_id, str) and re.fullmatch("[0-9a-f]{16}", run_id),
+          "استخدم معرّف التجربة المكوّن من 16 خانة فقط.")
+    root = parent / run_id
+    check(root.is_dir() and not root.is_symlink() and not any(p.is_symlink() for p in root.rglob("*")),
+          "مجلد التجربة غير موجود أو يحتوي رابطًا رمزيًا.")
+    return root
+
+
+def _inspect_trial(root, cases):
+    """Read old V7 trials even if the process stopped before report.json was written."""
+    reports, states = {}, {}
+    for key, raw in cases:
+        paths = list((root / key).glob("a01_*/producer/plan.json"))
+        check(len(paths) <= 1, "أكثر من خطة في مجلد قصة واحدة.")
+        if not paths:
+            states[key] = "MISSING"
+            continue
+        path = paths[0]
+        s = load(path)
+        expected = brief(dict(raw, model_policy="require", framing="rules", fiction_reader="auto",
+                              max_local_calls=raw.get("max_local_calls", 12)))
+        check(s["id"] == path.parents[1].name and ID.fullmatch(s["id"]) and s["brief"] == expected,
+              "هوية القصة أو الموجز لا يطابق اختبار الثلاثية. توقف الاستئناف.")
+        check(s["status"] in ("WAITING_USER", "HELD", "RUNNING")
+              and not any(s[k] for k in ("approved", "plan_approved", "exported", "handoff"))
+              and not any(step["dispatched"] for step in s["steps"]), "حالة القصة لا تسمح بالاستئناف.")
+        states[key] = s["status"]
+        if s["status"] == "WAITING_USER":
+            reports[key] = _trial_proof(s, path, reports)
+        else:
+            check(not s.get("digest") and not s["info"].get("creative"), "تعارض في حالة الخطة المحفوظة.")
+    check(any(status != "MISSING" for status in states.values()), "لم يُعثر على أي قصة في هذه التجربة.")
+    for name in ("progress.json", "report.json"):
+        if (root / name).is_file():
+            prior = load(root / name)["stories"]
+            check(all(k in reports and reports[k]["plan_id"] == old["plan_id"]
+                      and reports[k]["digest"] == old.get("digest", reports[k]["digest"])
+                      and reports[k]["thread_id"] == old["thread_id"] for k,old in prior.items()),
+                  "لم تعد إحدى القصص المكتملة تطابق المحضر السابق. توقف الاستئناف.")
+    return reports, states
+
+
+def inspect_trial(work, run_id):
+    from .trilogy import briefs
+    check(run_id is not None, "حدّد معرّف التجربة.")
+    root = _trial_root(work, run_id)
+    reports, states = _inspect_trial(root, list(briefs()))
+    return dict(result="VERIFIED_TRILOGY" if len(reports)==len(states) else "PARTIAL_TRILOGY",
+                run_id=run_id, states=states, verified=list(reports),
+                pending=[k for k in states if k not in reports], calls_sent=0)
+
+
+def trilogy(work, run_id=None):
+    """Create a new trial, or reuse verified stories and version only unfinished ones."""
+    from .trilogy import NAMES, briefs
+    from ziydia_live.core import write
+    root = _trial_root(work, run_id)
     print(f"A01 · {root}", file=sys.stderr, flush=True)
-    reports = {}
-    for key, brief in briefs():
+    cases = list(briefs())
+    reports, states = _inspect_trial(root, cases) if run_id is not None else ({}, {})
+
+    def checkpoint():
+        write(root / "progress.json", dict(run_id=root.name, stories=reports,
+              pending=[k for k,_ in cases if k not in reports]))
+
+    checkpoint()
+    for key, raw in cases:
+        if key in reports:
+            print(f"A01 · {NAMES[key]} · تحققت من الخطة المحفوظة دون إعادة إرسالها.", file=sys.stderr, flush=True)
+            continue
         print(f"A01 · {NAMES[key]} · ChatGPT", file=sys.stderr, flush=True)
         m = Manager(root / key)
-        plan = m.command(dict(action="create", brief=brief))["current"]
+        if states.get(key) in ("HELD", "RUNNING"):
+            old = m.snapshot()["current"]
+            check(old and old["status"] == "HELD", "تغيّرت حالة القصة قبل الاستئناف.")
+            plan = m.command(dict(action="replan", id=old["id"], sequence=old["sequence"]))["current"]
+        else:
+            plan = m.command(dict(action="create", brief=raw))["current"]
         deadline = time.monotonic() + 7200
         sequence = None
         while plan["status"] == "RUNNING":
@@ -119,28 +208,26 @@ def trilogy(work):
             plan = m.snapshot()["current"]
         check(plan["status"] == "WAITING_USER", plan["events"][-1]["text"])
         saved = m.read(plan["id"])
-        proof = verify(saved)
-        check(not any(saved[k] for k in ("approved", "plan_approved", "exported", "handoff"))
-              and not any(step["dispatched"] for step in saved["steps"])
-              and proof["revision"] == 7
-              and all(not {c[k] for c in proof["calls"]} & {c[k] for r in reports.values() for c in r["calls"]}
-                      for k in ("thread_id", "turn_id"))
-              and [r["phase"] for r in proof["calls"] if r["accepted"]][:4] == ["discover", "jury", "counter", "compare"]
-              and {"refine", "rebuild"} & {r["phase"] for r in proof["calls"] if r["accepted"]},
-              "لم يثبت استقلال الجلسات أو اكتمال دورة الإخراج ومراجعة المالك.")
-        reports[key] = dict(proof, path=str(m.path(plan["id"])), title=saved["info"]["astra"]["title"])
+        reports[key] = _trial_proof(saved, m.path(plan["id"]), reports)
+        checkpoint()
+    # Re-check all three plans from disk. Nothing in a checkpoint is accepted on its own.
+    reports, _ = _inspect_trial(root, cases)
+    check(len(reports) == len(cases), "لم تكتمل القصص الثلاث.")
     report = dict(result="PASS_TRILOGY", directory=str(root), stories=reports)
-    (root / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf8")
+    if not (root / "report.json").exists():
+        write(root / "report.json", report)
     return report
 
 
-def diagnostic(kind, work):
+def diagnostic(kind, work, run_id=None):
     try:
         if kind == "preflight":
             with Astra() as client:
                 result = dict(result="PREFLIGHT_ONLY", **client.session, calls=[])
+        elif kind == "inspect":
+            result = inspect_trial(work, run_id)
         elif kind == "trilogy":
-            result = trilogy(work)
+            result = trilogy(work, run_id)
         elif kind == "live":
             print("A01 · اختبار حي بقصة قصيرة مؤقتة عبر حساب ChatGPT", file=sys.stderr, flush=True)
             result = dict(result="PASS_LIVE", **live())

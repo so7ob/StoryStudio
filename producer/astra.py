@@ -25,6 +25,10 @@ class Blocked(RuntimeError):
     """A public message that never contains an account, prompt or raw service error."""
 
 
+class CatalogMiss(Blocked):
+    """A completed discovery request did not advertise the exact model/effort."""
+
+
 def check(ok, message="لم تتأكد هوية النموذج أو سلامة النتيجة. توقفت المعالجة."):
     if not ok:
         raise Blocked(message)
@@ -86,6 +90,23 @@ class Astra:
         self.previous_ids = set()
 
     def __enter__(self):
+        # Only retry a completed but inconclusive catalog lookup. A new transport
+        # must start with fresh queues. Never replay thread/start or turn/start.
+        misses = []
+        for delay in (0, 2, 6):
+            if delay:
+                time.sleep(delay)
+            try:
+                return self._open(misses)
+            except CatalogMiss as error:
+                misses.append(str(error))
+        raise Blocked("لم يتأكد gpt-6.3-astra بجهد max بعد 3 فحوص في جلسات Codex جديدة. "
+                      + " / ".join(misses) + " لم يُرسل طلب هذه المرحلة.") from None
+
+    def _open(self, misses):
+        self.idx = 0
+        self.inbox = queue.Queue()
+        self.proc = None
         exe = shutil.which("codex")
         check(exe, "أمر codex غير موجود في PATH الخاص بحساب التشغيل.")
         self.temp = tempfile.TemporaryDirectory(prefix="story-a01-")
@@ -107,13 +128,13 @@ class Astra:
                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=1,
                 text=True, encoding="utf8",
             )
-            threading.Thread(target=self._listen, daemon=True).start()
+            threading.Thread(target=self._listen, args=(self.proc, self.inbox), daemon=True).start()
             self.call("initialize", {"clientInfo": {
                 "name": "storystudio_a01", "version": "1.1.0", "title": "StoryStudio A01",
             }})
             self.send({"method": "initialized"})
             self._account()
-            self._catalog()
+            catalog = self._catalog()
             res = self.call("thread/start", dict(
                 model=MODEL, modelProvider="openai", ephemeral=True, cwd=self.temp.name,
                 approvalPolicy="never", sandbox="read-only",
@@ -130,6 +151,7 @@ class Astra:
                 "thread_id": self.thread, "model": res["model"],
                 "reasoning_effort": res["reasoningEffort"], "provider": res["modelProvider"],
                 "auth": "chatgpt", "cli": thread.get("cliVersion"),
+                "catalog": dict(catalog, attempts=len(misses)+1, previous=list(misses)),
             }
             return self
         except BaseException:
@@ -142,18 +164,33 @@ class Astra:
               "سجّل الدخول إلى Codex بحساب ChatGPT للمستخدم نفسه. لا تُقبل مفاتيح API.")
 
     def _catalog(self):
-        params = {"limit": 100, "includeHidden": False}
-        for _ in range(20):
-            res = self.call("model/list", params)
+        # The picker can omit an available model. Listing does not grant
+        # access: thread/start must confirm identity before any story is sent.
+        params = {"limit": 100, "includeHidden": True, "modelProvider": "openai"}
+        cursors = set()
+        count = 0
+        found = False
+        for page in range(1, 21):
+            res = self.call("model/list", params.copy())
+            check(isinstance(res, dict) and isinstance(res.get("data"), list),
+                  "استجابة model/list غير صالحة.")
+            count += len(res["data"])
             for entry in res["data"]:
-                if entry.get("model") == MODEL and not entry.get("hidden") and any(
-                    e.get("reasoningEffort") == EFFORT for e in entry["supportedReasoningEfforts"]
-                ):
-                    return
-            if not res.get("nextCursor"):
-                break
-            params["cursor"] = res["nextCursor"]
-        raise Blocked("لم يعرض حساب Codex هذا gpt-6.3-astra بجهد max. لم تُرسل القصة.")
+                if entry.get("model") != MODEL:
+                    continue
+                found = True
+                options = entry.get("supportedReasoningEfforts") or []
+                if any(e.get("reasoningEffort") == EFFORT for e in options):
+                    return dict(pages=page, hidden=bool(entry.get("hidden")), matched=True)
+            cursor = res.get("nextCursor")
+            if not cursor:
+                if found:
+                    raise CatalogMiss("ظهر النموذج دون خيار max")
+                raise CatalogMiss("لم يظهر النموذج في القائمة الكاملة" if count else "قائمة النماذج فارغة")
+            check(isinstance(cursor, str) and cursor not in cursors, "تكرّر مؤشّر صفحات model/list.")
+            cursors.add(cursor)
+            params["cursor"] = cursor
+        raise Blocked("لم يكتمل تصفح قائمة النماذج في Codex.")
 
     def close(self):
         if self.proc:
@@ -174,16 +211,17 @@ class Astra:
     def __exit__(self, *args):
         self.close()
 
-    def _listen(self):
+    @staticmethod
+    def _listen(proc, inbox):
         try:
-            for line in self.proc.stdout:
+            for line in proc.stdout:
                 msg = json.loads(line)
                 if "id" in msg or msg.get("method") in EVENTS:
-                    self.inbox.put(msg)
+                    inbox.put(msg)
         except (ValueError, OSError, AttributeError):
             pass
         finally:
-            self.inbox.put(None)
+            inbox.put(None)
 
     def send(self, payload):
         self.proc.stdin.write(json.dumps(payload, ensure_ascii=False) + "\n")
