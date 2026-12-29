@@ -1,0 +1,103 @@
+"""Optional browser acceptance test with a disposable manager, no live library access."""
+
+import json
+import os
+import sys
+import tempfile
+import threading
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from producer.__main__ import server
+from producer.manager import Manager
+
+
+def exercise(page, url):
+    page.goto(url)
+    page.locator("#garden").click()
+    page.locator("#duration").select_option("60")
+    page.locator("#start").click()
+    expect(page.locator("#plan")).to_contain_text("مفاتيح مقترحة لم تُرسل")
+    expect(page.locator(".stage")).to_have_count(18)
+    page.locator('[data-action="approve"]').click()
+    expect(page.locator("#plan")).to_contain_text("التكليف محفوظ ولم يُرسل")
+    page.reload()
+    with page.expect_download() as download:
+        page.locator('[data-action="download"]').click()
+    plan = json.loads(Path(download.value.path()).read_text(encoding="utf-8"))
+    assert (
+        plan["plan_approved"]
+        and not plan["approved"]
+        and not plan["handoff"]["dispatched"]
+    )
+    assert plan["handoff"]["to"] == "A02" and plan["info"]["estimates"]["words"] == 132
+    print("PASS religious plan, approval, reload and download")
+
+    page.locator('[data-action="edit"]').click()
+    page.locator("#duration").select_option("custom")
+    page.locator('[name="seconds"]').fill("180")
+    page.locator('[name="panels"]').fill("25")
+    page.locator('[name="notes"]').fill("<img src=x> وصف شخصي")
+    page.locator("#start").click()
+    expect(page.locator('[data-action="approve"]')).to_be_visible()
+    expect(page.locator(".stats")).to_contain_text("٢٥")
+    expect(page.locator("#plan img")).to_have_count(0)
+    page.locator('[data-action="v1"]').click()
+    expect(page.locator("#plan")).to_contain_text("للقراءة فقط")
+    expect(page.locator('[data-action="approve"]')).to_have_count(0)
+    page.locator('[data-action="back"]').click()
+    page.locator('[data-action="remember"]').click()
+    expect(page.locator('[data-action="forget"]')).to_be_visible()
+    page.locator('[data-action="archive"]').click()
+    page.locator('button[value="close"]').click()
+    expect(page.locator("#topic")).to_have_value("")
+    page.locator("#history").click()
+    expect(page.locator("#archive")).to_contain_text("أصحاب الجنة")
+    page.locator("#desk").click()
+    print("PASS new revision, previous plan, preferences and archive")
+
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.locator("#well").click()
+    page.locator("#mode").select_option("supervised")
+    page.locator("#start").click()
+    page.get_by_role("button", name="اعتماد الطلب").click()
+    page.get_by_role("button", name="اعتماد الخطة").click(timeout=90000)
+    expect(page.locator("#plan")).to_contain_text("التكليف جاهز · محرر القصة")
+    expect(page.locator("#plan")).to_contain_text("معالجة افتتاحية مقترحة")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    print("PASS phone layout, supervised approvals and fictional handoff")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as root, sync_playwright() as pw:
+        advisor = None
+        if os.getenv("STORY_TEST_MODEL"):
+            from producer.local import LocalAdvisor
+
+            advisor = LocalAdvisor(os.environ["STORY_TEST_MODEL"])
+        with server(Manager(root, advisor)) as httpd:
+            threading.Thread(target=httpd.serve_forever, daemon=True).start()
+            browser = pw.chromium.launch(executable_path=os.getenv("STORY_TEST_CHROME"))
+            page = browser.new_page()
+            errors = []
+            url = f"http://127.0.0.1:{httpd.server_port}/"
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.on(
+                "request",
+                lambda req: None if req.url.startswith(url) else errors.append(req.url),
+            )
+            try:
+                exercise(page, url)
+                if advisor:
+                    current = httpd.manager.snapshot()["current"]
+                    assert current["engine"] == advisor.name
+                    print(
+                        "PASS local model", advisor.name, current["suggestion"]["name"]
+                    )
+                assert not errors, errors
+                print("PASS no page errors or third-party requests")
+            finally:
+                browser.close()
+                httpd.shutdown()
