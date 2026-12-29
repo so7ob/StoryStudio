@@ -324,6 +324,10 @@ def show_action(r, opt, j, excerpt):
 
 
 def enrich(s, d):
+    if d.get("revision") == 6:
+        # Never let the V5 pose engine replace an Astra performance.
+        from .astra_render import edited
+        return edited(s,d)
     if not d.get("boards"):
         return d
     cast = stage_cast(s, d)
@@ -576,6 +580,9 @@ def build(s):
 
 
 def inspect(s, d):
+    if d.get("revision") == 6:
+        from .astra_render import inspect_creative
+        return inspect_creative(s,d)
     r = s["info"]["reading"]
     p = s["brief"]["presentation"]
     boards = d["boards"]

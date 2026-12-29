@@ -246,7 +246,25 @@ def tracks(s, d):
     )
     for j, c in enumerate(boards):
         start, end = c["clock"]
-        units = phrase_cues(c, p["bubble"])
+        moments = d.get("moments", {}).get(c["id"])
+        if moments is None:
+            units = phrase_cues(c, p["bubble"])
+        else:
+            units = []
+            for m in moments:
+                fragment = dict(c, text=m["text"], clock=[m["from"],m["to"]],
+                                duration=m["to"]-m["from"])
+                mode = p["bubble"]
+                if mode in ("ترجمة منفصلة","سرد منفصل"):
+                    mode = "النص المنطوق كاملًا"
+                if mode == "كلمات محورية" and c["sync"] not in m["text"]:
+                    continue
+                if mode == "النص المنطوق كاملًا" and m["text"]:
+                    # A timed phrase is already a semantic unit selected by the director.
+                    units.append({"board": c["id"], "dir": "rtl", "text": m["text"],
+                                  "from": m["from"], "to": m["to"]})
+                else:
+                    units.extend(phrase_cues(fragment,mode))
         cues.extend(units)
         if (
             p["bubble"] == "النص المنطوق كاملًا"
@@ -288,7 +306,12 @@ def tracks(s, d):
         )
         stage = int(c["scene"][1:]) - 1
         direction = ("still", "in", "pan", "pan", "still", "in", "out")[stage]
-        if (
+        if moments is not None:
+            direction=s["info"]["creative"]["result"]["shots"][j]["camera"]
+            talk_ms = sum(m["to"] - m["from"] for m in moments if m["text"])
+            audio[-1].update(breath=c["delivery"], moments=moments,
+                             rate=round(60000 * len(c["text"].split()) / max(1, talk_ms)))
+        elif (
             static
             or b["motion_level"] == 1
             and direction == "pan"
@@ -328,11 +351,13 @@ def tracks(s, d):
     for line, actor in zip(boards, d["cast"], strict=True):
         layers.extend(
             lettering.layer(
-                line, actor, [u for u in cues if u["board"] == line["id"]], p
+                line, actor, [u for u in cues if u["board"] == line["id"]], p, timed="moments" in d
             )
         )
     checks.extend(lettering.validate(layers, boards))
     silence = sum(c["duration"] for c in boards if not c["text"])
+    if "moments" in d:
+        silence = sum(m["to"] - m["from"] for row in d["moments"].values() for m in row if not m["text"])
     return {
         "lettering": layers,
         "captions": cues,
@@ -364,7 +389,7 @@ def reassign(s, d, raw):
         or len(edges) != len(cards) + 1
         or any(type(t) is not int for t in edges)
         or edges[0] != 0
-        or edges[-1] != s["info"]["estimates"]["seconds"] * 1000
+        or edges[-1] != round(s["info"]["estimates"]["seconds"] * 1000)
         or any(end - start < 300 for start, end in itertools.pairwise(edges))
     ):
         raise ValueError(

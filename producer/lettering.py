@@ -3,12 +3,12 @@
 import re
 
 
-def layer(line, actor, display, presentation):
+def layer(line, actor, display, presentation, timed=False):
     """Bind each cue to its painting region and to the original sequence of characters."""
     style = presentation["bubble"]
     full = style == "النص المنطوق كاملًا"
     separate = style in ("ترجمة منفصلة", "سرد منفصل")
-    if separate:
+    if separate and not timed:
         from .timeline import phrase_cues
 
         display = phrase_cues(line, "النص المنطوق كاملًا")

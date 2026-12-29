@@ -375,28 +375,38 @@ function mountPreview(s) {
     $("clock5").textContent = (at / 1000).toFixed(2) + " / " + (end / 1000).toFixed(2);
     if (force || last !== j) {
       $("pos5").textContent = c.id + " · " + num(j + 1) + " / " + num(boards.length);
-      $("role5").textContent = c.role + " · " + c.relation;
-      $("action5").textContent = c.action;
-      $("performance5").textContent = [
-        p.shown ? p.side + " · " + p.gesture : "خارج الكادر",
-        c.delivery,
-        c.effect,
-      ].join(" · ");
       $("prev5").disabled = j === 0;
       $("next5").disabled = j === boards.length - 1;
       last = j;
     }
-    $("caption5").textContent = cue?.text || (c.text ? "النص خارج الفقاعة" : "وقفة بصرية");
+    const moments = d.moments?.[c.id];
+    const beat = moments?.find((v) => v.from <= Math.min(at,end-1) && Math.min(at,end-1) < v.to);
+    // A board-wide focus or sound direction can reveal the solution before the caption.
+    // Only paint the active instant. The full director notes remain in the review card.
+    const segment = beat ? "اللحظة " + num(moments.indexOf(beat)+1) + " من " + num(moments.length) : "";
+    const complete = !beat || beat === moments.at(-1);
+    const visible = beat ? {
+      ...c, focus:beat.visual, text:beat.text, relation:segment, angle:complete ? c.angle : c.id,
+      delivery:complete ? c.delivery : (beat.text ? "صوت الحكواتي" : "بلا نطق"),
+      effect:complete ? c.effect : "", role:complete ? c.role : c.size,
+    } : c;
+    $("role5").textContent = visible.role + " · " + visible.relation;
+    $("action5").textContent = beat?.visual || c.action;
+    $("performance5").textContent = [
+      p.shown ? (complete ? p.side + " · " + p.gesture : p.side) : "خارج الكادر",
+      visible.delivery, visible.effect,
+    ].filter(Boolean).join(" · ");
+    $("caption5").textContent = cue?.text || (c.text && (!beat || beat.text) ? "النص خارج الفقاعة" : "وقفة بصرية");
     paint5(
       plane,
-      c,
+      visible,
       p,
       cut,
       cue?.text || "",
       $("layer5").value,
       (at - c.clock[0]) / c.duration,
       cue,
-      d.bible.palette,
+      d.bible.preview_palette || d.bible.palette,
     );
     if (plane.dataset.fit === "false") $("caption5").textContent += " · تجاوز السطر حدود الرسم";
   }

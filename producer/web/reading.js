@@ -96,7 +96,7 @@ function readingCard(s, active) {
         txt(prev.opening) +
         "</p></div>",
     );
-  if (active)
+  if (active && r.alternative && !i.creative)
     body.push(
       '<details class="group" id="angles"><summary>جرّب زاوية أخرى</summary><p>' +
         txt(r.alternative.opening) +
@@ -145,16 +145,20 @@ function briefDetail(c) {
 
 function addSavedBoards() {
   const sel = $("savedChoice");
-  const entries = opts.astra_examples;
+  const entries = [...(opts.delegated_examples || []), ...opts.astra_examples];
   sel.innerHTML = entries.map((s, i) => '<option value="' + i + '">' + txt(s.name) + '</option>').join("");
   const showExample = () => {
     const s = entries[Number(sel.value)];
     $("savedBoards").innerHTML =
+      (s.audit ? '<div class="v6panel"><b>تجربة A01 بالتفويض · نسخة محفوظة</b><p>'+txt(s.audit.choice)+'</p><p>'+txt(s.audit.changes)+'</p></div>' : "") +
       "<h3>" + txt(s.title) + "</h3><p>" + txt(s.understanding) + "</p>" +
       "<p><b>الرابط البصري　</b>" + txt(s.motif) + "</p><p><b>للمراجعة　</b>" + txt(s.caution) + "</p>" +
       s.boards.map((b) => '<details class="group"><summary>' + txt(b.id + " · " + (b.text || "وقفة بصرية")) +
         "</summary><p><strong>" + txt(b.size) + "</strong>　" + txt(b.action) +
-        "</p><p>الأداء　" + txt(b.delivery) + "</p></details>").join("");
+        "</p><p>الأداء　" + txt(b.delivery) + "</p>" + (b.moments ? momentList6(b,b.moments) +
+        "<p>النقد الأول · " + txt(b.criticism) + "</p>" +
+        (b.change ? "<p>التحسين · " + txt(b.change) + "</p>" : "") +
+        "<p>إعادة الفحص · " + txt(b.checked) + "</p>" : "") + "</details>").join("");
   };
   sel.onchange = showExample;
   showExample();

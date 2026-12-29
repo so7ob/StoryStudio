@@ -305,7 +305,7 @@ async function loadBrief() {
   try {
     const file = $("import").files[0];
     if (!file) return;
-    if (file.size > 2000000) throw Error("حجم الملف أكبر من الحد المسموح.");
+    if (file.size > 16000000) throw Error("حجم الملف أكبر من الحد المسموح.");
     const { brief } = JSON.parse(await file.text());
     if (!brief || typeof brief.topic !== "string" || !Array.isArray(brief.categories))
       throw Error("اختر ملف خطة A01.");
@@ -423,7 +423,7 @@ function planDetail(i, quality) {
   if (i.sample)
     html += card(
       "اختبار انسجام الصورة مع العبارة",
-      "<small>عيّنة أولية من التوزيع الزمني العام قبل ضبط وقفات المعالجة. اعتمد أوقات المعالجة المشهدية عند المراجعة. لم تُنتج صور أو رواية معتمدة.</small>" +
+      (i.creative ? "<small>العينة من بطاقات الإخراج نفسها، والتوقيت تقديري إلى حين التسجيل.</small>" : "<small>عيّنة أولية من التوزيع الزمني العام قبل ضبط وقفات المعالجة. اعتمد أوقات المعالجة المشهدية عند المراجعة. لم تُنتج صور أو رواية معتمدة.</small>") +
         i.sample
           .map(
             (c, n) =>

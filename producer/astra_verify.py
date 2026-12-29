@@ -17,7 +17,21 @@ def verify(plan):
     info = plan["info"]
     rows = info.get("inference", [])
     cards = info.get("director", {}).get("boards", [])
-    check(info.get("astra") and cards and len(rows) == 1 + (len(cards) + 9) // 10,
+    v6=info.get("planning_revision")==6
+    check(v6 or not (info.get("creative") or info.get("director", {}).get("revision") == 6),
+          "إصدار الخطة لا يطابق سجل الإخراج.")
+    if v6:
+        from .astra_story import replay
+        from .astra_render import inspect_creative
+        from copy import deepcopy
+        replay(info)
+        d=info["director"]
+        check(d["revision"]==6 and d["status"]=="REVIEW"
+              and inspect_creative(plan,deepcopy(d))["status"]=="REVIEW"
+              and {k:v for k,v in plan["brief"].items() if k not in ("measurement","reference_link")}
+                  == info["creative"]["context"]["brief"],
+              "تغيّرت الخطة بعد النقد. أعد التخطيط.")
+    check(info.get("astra") and cards and (v6 or len(rows) == 1 + (len(cards) + 9) // 10),
           "لا يتضمن هذا السجل قراءة كاملة وكادرات عبر Astra.")
     check(rows[0].get("segments") == [str(i + 1) for i in range(len(info["reading"]["parts"]))],
           "لم تغطِّ القراءة النص كاملًا.")
@@ -25,7 +39,7 @@ def verify(plan):
     evidence = []
     for j, row in enumerate(rows):
         r = row.get("receipt", {})
-        check(row.get("provider") == PROVIDER and row.get("accepted") is True
+        check(row.get("provider") == PROVIDER and (row.get("accepted") is True or (v6 and row.get("error")=="contract"))
               and row.get("model") == r.get("model") == r.get("requested_model") == MODEL
               and row.get("reasoning_effort") == r.get("reasoning_effort") == r.get("requested_effort") == EFFORT
               and r.get("provider") == "openai" and r.get("auth") == "chatgpt"
@@ -34,9 +48,10 @@ def verify(plan):
               "لا يوجد إثبات تشغيل متطابق من جلسة Codex لهذه الخطة.")
         threads.add(r["thread_id"])
         turns.add(r["turn_id"])
-        if j:
+        if j and (not v6 or (row["phase"]=="direct" and row["accepted"])):
             seen.extend(row["panels"])
         evidence.append({
+            "phase": row.get("phase"), "accepted": row["accepted"],
             "task": row["task"], "turn_id": r["turn_id"], "status": r["status"],
             "usage": r.get("usage") or None, "answer_sha256": row["answer_sha256"],
         })
@@ -58,7 +73,7 @@ def live():
             "topic": "جرس النافذة " + secrets.token_hex(5),
             "idea": "سمعت مريم رنينًا خلف النافذة المغلقة. اقتربت مريم من الزجاج. رأت عصفورًا يشد خيط الجرس.",
             "goal": "من الحيرة إلى الفهم", "categories": ["fiction"], "mode": "joint",
-            "max_local_calls": 2,
+            "max_local_calls": 12, "exploration_mode": "fast",
         }
         s = m.command(dict(action="create", brief=brief))["current"]
         deadline = time.monotonic() + 1800
@@ -70,11 +85,49 @@ def live():
         return verify(s)
 
 
+def trilogy(work):
+    """Create three independent plans in a private run folder, in sequence."""
+    from .trilogy import NAMES, briefs
+
+    root = work / "astra-trials" / secrets.token_hex(8)
+    root.mkdir(mode=0o700, parents=True)
+    print(f"A01 · {root}", file=sys.stderr, flush=True)
+    reports = {}
+    for key, brief in briefs():
+        print(f"A01 · {NAMES[key]} · ChatGPT", file=sys.stderr, flush=True)
+        m = Manager(root / key)
+        plan = m.command(dict(action="create", brief=brief))["current"]
+        deadline = time.monotonic() + 7200
+        sequence = None
+        while plan["status"] == "RUNNING":
+            if sequence != plan["sequence"]:
+                print(plan["events"][-1]["text"], file=sys.stderr, flush=True)
+                sequence = plan["sequence"]
+            check(time.monotonic() < deadline, "انتهت مهلة القصة.")
+            time.sleep(0.4)
+            plan = m.snapshot()["current"]
+        check(plan["status"] == "WAITING_USER", plan["events"][-1]["text"])
+        saved = m.read(plan["id"])
+        proof = verify(saved)
+        check(not any(saved[k] for k in ("approved", "plan_approved", "exported", "handoff"))
+              and not any(step["dispatched"] for step in saved["steps"])
+              and proof["thread_id"] not in {r["thread_id"] for r in reports.values()}
+              and [r["phase"] for r in proof["calls"] if r["accepted"]][:2] == ["discover", "compare"]
+              and {"direct", "critic", "refine"} <= {r["phase"] for r in proof["calls"] if r["accepted"]},
+              "لم يثبت استقلال الجلسات أو اكتمال دورة الإخراج ومراجعة المالك.")
+        reports[key] = dict(proof, path=str(m.path(plan["id"])), title=saved["info"]["astra"]["title"])
+    report = dict(result="PASS_TRILOGY", directory=str(root), stories=reports)
+    (root / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf8")
+    return report
+
+
 def diagnostic(kind, work):
     try:
         if kind == "preflight":
             with Astra() as client:
                 result = dict(result="PREFLIGHT_ONLY", **client.session, calls=[])
+        elif kind == "trilogy":
+            result = trilogy(work)
         elif kind == "live":
             print("A01 · اختبار حي بقصة قصيرة مؤقتة عبر حساب ChatGPT", file=sys.stderr, flush=True)
             result = dict(result="PASS_LIVE", **live())

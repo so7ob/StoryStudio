@@ -663,7 +663,12 @@ def inspect_plan(s):
             len(arc) == 7
             and sum(a["percent"] for a in arc) == 100
             and all(a["purpose"] for a in arc)
-            and check_grounding(s),
+            and (check_grounding(s) if not info.get("creative") else (
+                [ref for card in info["director"]["boards"] for ref in card["refs"]]
+                == list(range(1,len(info["reading"]["parts"])+1))
+                and all(p["text"] in s["brief"][p["field"]] for p in info["reading"]["parts"])
+                and info["director"]["status"]=="REVIEW"
+            )),
         ),
         (
             "D08",

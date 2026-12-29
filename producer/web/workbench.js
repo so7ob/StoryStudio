@@ -32,6 +32,7 @@ function initWorkbench() {
  <label>مقدار الحركة من ٠ إلى ٧<input type="number" min="0" max="7" name="motion_level"></label>
  ${select("model_policy", "مصدر المعالجة")}
  <label>سقف طلبات Astra<input type="number" name="max_local_calls" min="1" max="49"></label></div>
+ <p>تحتاج القصة القصيرة عادةً إلى ستة طلبات مع التحسين. خصّص سقفًا أعلى للقصص الطويلة. عند بلوغ السقف يتوقف العمل دون اعتماد مسودة ناقصة.</p>
  <label class="incheck"><input type="checkbox" name="learn_patterns">استخدم تكرار المناهج في خططي المشاركة لتقليل التشابه وساهم بإحصاءات هذه القصة.</label>
  <details class="group"><summary>المحميّات وصلاحيات المعالجة · ٢٤ عنصرًا</summary>
  <p>تبقى الوقائع محمية في كل الحالات. يتطلب تغيير قيمة محمية موافقة صريحة عند الحفظ. يطلب وضع الاستشارة مراجعة المالك على النسخة الحالية.</p>
@@ -97,7 +98,7 @@ function studio5Card(s, active) {
   const i = s.info,
     d = i.director,
     p = i.editorial_policy;
-  if (d.revision !== 5) return "";
+  if (![5,6].includes(d.revision)) return "";
   if (!d.boards.length)
     return p?.rules
       ? card(
@@ -122,6 +123,7 @@ function studio5Card(s, active) {
  ${h.finalists
    .map(
      (v) => `<article><b>${txt(v.name)}</b><p>${[v.start, v.hold, v.close].map(txt).join(" ")}</p>
+ ${v.advantage ? `<p>الميزة · ${txt(v.advantage)}</p><p>المخاطرة · ${txt(v.risk)}</p>` : ""}
  <details><summary>القرائن المستخدمة</summary>${txt(v.support.join(" · "))}</details>
  ${h.selected.code === v.code ? "<strong>المعالجة الحالية</strong>" : active && s.brief.authority.approach !== "lock" ? `<button type="button" data-method="${v.code}">جرّب في نسخة جديدة</button>` : ""}</article>`,
    )

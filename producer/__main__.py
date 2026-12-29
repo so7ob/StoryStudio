@@ -12,6 +12,7 @@ from pathlib import Path
 from ziydia_live.core import ROOT, Access, Failure
 
 from .boards import FIELDS
+from .trilogy import gallery
 from .concepts import RECIPES
 from .controls import inspect_draft, options
 from .direction import GESTURES
@@ -44,6 +45,7 @@ TRIALS.append(
         "canal",
         {
             "topic": "رنّة الفجر",
+            "max_local_calls": 24,
             "idea": (SAMPLES / "canal.txt").read_text(encoding="utf8").strip(),
             "goal": "من الحيرة إلى الفهم",
             "categories": ["fiction"],
@@ -58,6 +60,7 @@ TRIALS.append(
 )
 OPTIONS = {
     "trials": TRIALS,
+    "delegated_examples": gallery(),
     "astra_examples": json.loads((SAMPLES / "astra.json").read_text(encoding="utf8")),
     **options(),
     "knowledge": catalog(),
@@ -210,12 +213,22 @@ def main():
                         help="Check model and session only. No story sent.")
     checks.add_argument("--check-astra-live", dest="check", action="store_const", const="live",
                         help="Run a short A01 story using ChatGPT. Consumes account usage.")
+    checks.add_argument("--check-astra-trilogy", dest="check", action="store_const", const="trilogy",
+                        help="Run the three shop stories sequentially via ChatGPT. Consumes account usage.")
     checks.add_argument("--verify-astra-last", dest="check", action="store_const", const="saved",
                         help="Check the most recently saved A01 plan without sending any text.")
     args = parser.parse_args()
     if args.check:
         from .astra_verify import diagnostic
-        return diagnostic(args.check, ROOT / "work")
+        work = ROOT / "work"
+        if args.check in ("live", "trilogy"):
+            try:
+                with Access(work / "producer").lock():
+                    return diagnostic(args.check, work)
+            except Failure:
+                print("أوقف واجهة A01 أو انتظر اكتمال الاختبار الحالي.", file=sys.stderr)
+                return 2
+        return diagnostic(args.check, work)
     if not 0 <= args.port <= 65535:
         parser.error("Invalid port")
     root = ROOT / "work"

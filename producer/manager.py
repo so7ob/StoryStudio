@@ -359,6 +359,11 @@ class ReferenceManager:
                         },
                     )
                     reset_review(s, previous, "timing" if retime else "board")
+                    if changed.get("revision")==6:
+                        from .astra_render import sync_views, inspect_creative
+                        sync_views(s,changed)
+                        inspect_creative(s,changed)
+                        s["info"]["checks"]=inspect_plan(s)
                     execution(s)
                     s["digest"] = plan_digest(s)
                     event(
@@ -513,6 +518,16 @@ class ReferenceManager:
             )
         if old:
             reset_review(s, old, "تعديل الموجز")
+            if old.get("info",{}).get("creative") and not self.reference_mode:
+                prior=old["info"]["director"]
+                if old["brief"]["idea"]==b["idea"]:
+                    info["owner_revision"]={
+                        "edits":prior.get("edits",[]),"timing": [c["clock"] for c in prior["boards"]] if prior.get("timing_origin") else [],
+                        "prior_treatment":prior["concepts"]["selected"]["name"],
+                        "requested_treatment":next((x for x in prior["concepts"]["finalists"]
+                                                    if x["code"] == b["method_code"]), None),
+                        "feedback":[r["note"] for r in old.get("reviews",[]) if r["decision"]=="amend"],
+                    }
         self.knowledge.apply(s)
         if old:
             # Compare content separately from defaults that older formats did not have.

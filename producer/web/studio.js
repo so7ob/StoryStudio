@@ -232,7 +232,7 @@ function renderPlan(s, readonly = false) {
       e.seconds ? num(e.seconds) + " ثانية" : "حسب المعنى",
     ) +
     stat(
-      info.director?.boards?.length ? "سعة السرد بالكلمات" : "تقدير كلمات الراوي",
+      info.creative ? "كلمات المنطوق" : info.director?.boards?.length ? "سعة السرد بالكلمات" : "تقدير كلمات الراوي",
       e.words != null ? num(e.words) : "بعد النص",
     ) +
     stat(e.fixed_panels ? "اللوحات المطلوبة" : "تقدير اللوحات", e.panels ? num(e.panels) : "حسب المشاهد") +
@@ -249,6 +249,7 @@ function renderPlan(s, readonly = false) {
     "</div></section>";
   if (info.director) html += readingCard(s, active && !legacy);
   if (info.inference?.length) html += renderAstraEvidence(s);
+  if ((running || s.status === "HELD") && info.inference?.some(x=>x.phase)) html += progress6(s);
   if (info.director)
     html +=
       '</div><aside class="stack briefside">' +
@@ -500,9 +501,14 @@ $("plan").onclick = async (ev) => {
     else if (/^v\d+$/.test(a)) renderPlan(await request("plans/" + viewing.id + "/" + a.slice(1)), true);
     else if (a === "download") {
       const link = document.createElement("a");
-      link.href = URL.createObjectURL(
-        new Blob([JSON.stringify(viewing, null, 2)], { type: "application/json" }),
-      );
+      const url = "/api/plans/" + viewing.id + "/" + viewing.version;
+      const response = await fetch(url, {cache:"no-store"});
+      if (!response.ok) throw Error("تعذر تنزيل النسخة المحفوظة.");
+      const raw = await response.text();
+      const saved=JSON.parse(raw);
+      if (saved.id!==viewing.id || saved.digest!==viewing.digest || saved.version!==viewing.version)
+        throw Error("تغيّرت الخطة. حدّث الصفحة.");
+      link.href = URL.createObjectURL(new Blob([raw], { type: "application/json" }));
       link.download = viewing.id + "-v" + viewing.version + ".json";
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 5000);

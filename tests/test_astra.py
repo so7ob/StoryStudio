@@ -8,7 +8,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 from producer.astra import Astra, Blocked, MODEL, EFFORT, NAME
-from producer.astra_verify import verify
+from producer.astra_verify import verify, trilogy
+from producer.astra_contract import SHOT
+from producer.planning import allocate
 from producer.manager import Manager, plan_digest, Conflict
 from producer.__main__ import OPTIONS
 
@@ -28,6 +30,40 @@ class Transcript(Astra):
     def __exit__(self, *args):
         pass
 
+    def respond(self, props, data):
+        if "ideas" in props:
+            self.src=data
+            n,k,f=data["counts"]
+            self.count=f
+            return dict({name:"نص اختبار" for name in props},dimensions=[f"محور {j}" for j in range(18)],
+                ideas=[dict(code=j+1,name=f"اسم {j}",idea=f"فكرة {j}") for j in range(n)],
+                developed=[dict(code=j+1,opening=f"مطلع {j}",middle="وسط",ending="نهاية") for j in range(k)])
+        if "finalists" in props:
+            parts=self.src["parts"]
+            length=1000*self.src["estimate"]["seconds_range"][1]
+            self.durations=allocate(length,[len(x.split()) for x in parts])
+            return dict(reason="تجربة",closing="صامت",originality="مقارنة",
+                finalists=[dict(code=j+1,ratings=[4]*15,risk="تشابه",advantage="وضوح") for j in range(self.count)],
+                selected=1,secret="-",reveal=0,beats=[
+                    dict(stage=1+j*7//len(parts),refs=[j+1],purpose="إيضاح") for j in range(len(parts))])
+        if "boards" in props:
+            def frame(n):
+                text=self.src["parts"][n-1]
+                item={k:"اختبار" for k in SHOT["properties"]}
+                item.update(shot="insert",camera="still",host="يمين" if self.src["brief"]["hosting"]=="reference" else "غائب",
+                    intensity=2,cadence="هابط",visual=f"يرى المشاهد اللوحة {n}",effect="دون مؤثر",
+                    moments=[dict(words=text,ms=self.durations[n-1],visual="تفصيل")],sync=text.split()[0])
+                if item["host"]=="غائب": item["gesture"]=""
+                return item
+            return dict(boards=[frame(j) for j in data["indexes"]])
+        if "reviews" in props:
+            change=data["iteration"]==0 and 1 in data["indexes"]
+            return dict(explanation="فحص",verdict="revise" if change else "pass",reviews=[
+                dict(index=j,decision="improve" if change and j==1 else "keep",
+                     evidence="يرى المشاهد",note="ملاحظة") for j in data["indexes"]])
+        return dict(changes=[dict(index=j,reason="مراجعة",board=dict(data["boards"][j-1],
+                          cue="توجيه منقح")) for j in data["required"]])
+
     def call(self, method, params, timeout=55):
         if method == "account/read":
             return {"account": {"type": "chatgpt"}}
@@ -36,14 +72,8 @@ class Transcript(Astra):
         self.idx += 1
         key = "test-turn-" + str(self.idx)
         props = params["outputSchema"]["properties"]
-        if "title" in props:
-            answer = {k: p["enum"][0] if "enum" in p else "قيمة اختبار" for k, p in props.items()}
-        else:
-            answer = {
-                k: dict(visual=f"تتبع حركة اليد في هذه اللوحة رقم {k}", cue="أداء هادئ",
-                        shot=p["properties"]["shot"]["enum"][0])
-                for k, p in props.items()
-            }
+        data = json.loads("{" + params["input"][0]["text"].split("\n{",1)[1])
+        answer = self.respond(props, data)
         turn = {"id": key, "status": "completed", "error": None}
         self.inbox.put(dict(method="item/completed", params=dict(
             threadId=self.thread, turnId=key,
@@ -77,7 +107,8 @@ class Tests(unittest.TestCase):
         s = self.run_case(dict(SHORT, model_policy="rules", fiction_reader="rules", mode="auto"))
         self.assertEqual(s["status"], "WAITING_USER")
         self.assertEqual(s["engine"], NAME)
-        self.assertEqual(len(verify(s)["calls"]), 2)
+        self.assertEqual(len(verify(s)["calls"]), 6)
+        self.assertEqual(s["info"]["director"]["boards"][0]["delivery"],"توجيه منقح")
         self.assertTrue(all(x["usage"]["totalTokens"] == 12 for x in verify(s)["calls"]))
         self.assertEqual(s["digest"], plan_digest(s))
         with self.assertRaises(Conflict):
@@ -89,7 +120,7 @@ class Tests(unittest.TestCase):
         s = self.run_case(LONG)
         self.assertEqual(len(s["info"]["inference"][0]["segments"]), 75)
         self.assertEqual(verify(s)["board_count"], 75)
-        self.assertEqual(len(verify(s)["calls"]), 9)
+        self.assertEqual(len(verify(s)["calls"]), 14)
 
     def test_reject_incomplete_evidence_even_when_rehashed(self):
         s = self.run_case(SHORT)
@@ -145,6 +176,56 @@ class Tests(unittest.TestCase):
         s = self.run_case(SHORT, Reroute)
         self.assertEqual(s["status"], "HELD")
         self.assertFalse(s["info"]["inference"][0]["accepted"])
+
+    def test_critique_and_ledger_are_required(self):
+        case=self.run_case(SHORT)
+        for field in ("reply","input_sha256","phase","accepted"):
+            bad=deepcopy(case)
+            bad["info"]["inference"][-1][field]=False
+            bad["digest"]=plan_digest(bad)
+            with self.assertRaises(Blocked):
+                verify(bad)
+        bad=deepcopy(case)
+        bad["info"]["director"]["boards"][0]["action"]="القفل"
+        bad["digest"]=plan_digest(bad)
+        with self.assertRaises(Blocked):
+            verify(bad)
+
+    def test_cap_prevents_partial_review(self):
+        s=self.run_case(dict(SHORT,max_local_calls=5))
+        self.assertEqual(s["status"],"HELD")
+        self.assertFalse(s["info"]["inference"])
+
+    def test_final_rejection_stops(self):
+        class Refuses(Transcript):
+            def respond(self,props,data):
+                if "reviews" in props:
+                    data["iteration"]=0
+                return super().respond(props,data)
+        s=self.run_case(dict(SHORT,retries=1),Refuses)
+        self.assertEqual(s["status"],"HELD")
+        self.assertNotIn("director",s["info"])
+        self.assertEqual(s["info"]["inference"][-1]["reply"]["verdict"],"revise")
+
+    def test_trilogy_runs_sequentially_and_rejects_shared_thread(self):
+        class Independent(Transcript):
+            calls = 0
+
+            def __enter__(self):
+                super().__enter__()
+                type(self).calls += 1
+                self.thread = self.session["thread_id"] = f"fixture-{self.calls}"
+                return self
+
+        with patch("producer.astra.Astra", Independent):
+            record = trilogy(Path(self.home.name))
+        self.assertEqual(record["result"], "PASS_TRILOGY")
+        self.assertEqual(list(record["stories"]), ["sound", "promise", "clue"])
+        self.assertEqual(Independent.calls, 3)
+        self.assertTrue(all(Path(x["path"]).is_file() for x in record["stories"].values()))
+        self.assertEqual(json.loads((Path(record["directory"]) / "report.json").read_text()), record)
+        with patch("producer.astra.Astra", Transcript), self.assertRaisesRegex(Blocked, "استقلال الجلسات"):
+            trilogy(Path(self.home.name))
 
     def test_wrong_account_or_effort(self):
         for response in [

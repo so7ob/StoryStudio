@@ -72,8 +72,9 @@ function directorCard(s, active) {
   }
   const model = d.model_pass;
   if (d.boards.length) {
-    body += `<div class="dintro"><b>${txt(r.feeling.join(" ثم "))}</b><small>${txt(r.feeling_origin)} · ${txt(choices.chosen.name)}</small>
-  ${ s.info.astra ? `<p>كتب Astra 6.3 Max توجيهات الأفعال والأداء لكل لوحة. يُضبط التوقيت وتطابق النص برمجيًا.</p>
+    if (s.info.creative) body += auditTrail6(s);
+    body += `<div class="dintro"><b>${txt(r.feeling.join(" ثم "))}</b><small>${txt(r.feeling_origin)} · ${txt(choices?.chosen.name ?? d.concepts.selected.name)}</small>
+  ${ s.info.astra ? `<p>كتب Astra 6.3 Max توجيهات الأفعال والأداء لكل لوحة. ${s.info.creative ? "اختار التوقيت أيضًا، وتجمع الشيفرة مدد اللحظات وتفحص التطابق." : "هذه خطة بالإصدار السابق."}</p>
   <div class="group"><b>كيف قرأها Astra؟</b><p>${txt(r.why)}</p><b>رابط الصورة</b><p>${txt(s.info.astra.motif)}</p><b>نقطة للمراجعة</b><p>${txt(s.info.astra.caution)}</p></div>` : '<p>خطة سابقة أو برمجية. راجع سجلها لمعرفة طريقة إعدادها.</p>'}
   <small>المقاطع المرقّمة من موجزك. سؤال الافتتاح مقترح. الأوقات للقراءة وليست قياس تسجيل.</small>
   ${model ? `<details><summary>سجل اختيار الكادرات</summary><div dir="ltr">${txt(model.started)} — ${txt(model.finished)}<br>${txt(JSON.stringify(model.choices))}<br>${txt(JSON.stringify(model.usage))}</div></details>` : ""}
@@ -90,6 +91,7 @@ function directorCard(s, active) {
    <div class="dsource">${c.refs.length ? c.refs.map((k) => `<span>المقطع ${num(k)} · ${txt(c.text === r.parts[k - 1].text ? "النص من الموجز" : r.parts[k - 1].text)}</span>`).join("") : "توجيه إخراجي"}</div>
    <p class="dvisual">${txt(c.action.startsWith(c.text + " — ") && c.text ? c.action.slice(c.text.length + 3) : c.action)}</p>
    <small>${[c.size, c.state, c.body, c.gaze].map(txt).join(" · ")}</small>
+   ${s.info.creative ? momentList6(c, d.moments[c.id]) : ""}
    <details class="group dticket"><summary>البطاقة الإخراجية · ٤٠ حقلًا</summary>
     <dl class="dfacts">${Object.entries(cfg.fields)
       .map(
@@ -101,7 +103,7 @@ function directorCard(s, active) {
      active
        ? `<details class="group dmodify"><summary>تصحيح الفعل المرئي</summary>
     <form class="dsave" data-id="${c.id}"><label>ما الذي ينبغي أن نراه؟<textarea name="description" required rows="3" minlength="2" maxlength="600">${txt(c.action)}</textarea></label>
-    <label>ما سبب التصحيح؟<input name="reason" required minlength="2" maxlength="250"></label><button type="submit" class="main">حفظ نسخة مصحّحة</button></form></details>`
+    <label>ما سبب التصحيح؟<input name="reason" required minlength="2" maxlength="250"></label><button type="submit" class="main">حفظ التصحيح لمراجعته</button></form></details>`
        : ""
    }
   </article>`,
@@ -118,7 +120,7 @@ function directorCard(s, active) {
       : ""
   }
   <details class="group dcheck"><summary>فحوص اللوحات · ${num(d.checks.filter((c) => c.ok).length)} من ${num(d.checks.length)}</summary>
-   <p>تقيس الفحوص التغطية والتوقيت وبعض ألفاظ الكشف. راجع الصلة بين النص والصورة واحتمال الإيحاء المبكر.</p>
+   <p>تقيس الفحوص التغطية والتوقيت واتساق البيانات. راجع الصلة بين النص والصورة واحتمال الإيحاء المبكر.</p>
    ${d.checks.map((c) => `<p><b>${c.ok ? "اجتاز" : "معلّق"}</b>　${txt(c.title)} <bdi>${txt(d.issues[c.key]?.join(" · "))}</bdi></p>`).join("")}</details>`;
   }
   if (d.edits.length)
@@ -220,3 +222,44 @@ document.addEventListener("submit", async (ev) => {
       focusRow("row" + board);
   }
 });
+
+function momentList6(c, moments) {
+  const time6 = (v) => (v/1000).toFixed(3);
+  return `<div class="v6panel">
+    <b>تتابع النطق والصورة</b>
+    ${moments.map(m=>`<div class="m6"><bdi>${time6(m.from)} – ${time6(m.to)}</bdi>
+    <strong>${txt(m.text || "بلا نطق")}</strong><span>${txt(m.visual)}</span></div>`).join("")}
+    <p>الصوت · ${txt(c.effect)}　 |　 التزامن · ${txt(c.sync)}</p></div>`;
+}
+
+function auditTrail6(s) {
+  const {choice, rounds, read}=s.info.creative.result;
+  const scenes=rounds.map(r=>`<details class="wMore"><summary>المراجعة ${num(r.pass_number)} ·
+    ${r.changes.length ? "تحسين " + num(r.changes.length) + " من اللوحات" : "انتهى النقد وبقي قرار المالك"}</summary>
+    ${r.findings.map(z=>`<p>${txt(z.explanation)}</p>${z.reviews.map(v=>
+      `<p><b>لوحة ${num(v.index)} · ${txt({keep:"احتفاظ",improve:"تحسين",fix:"تصحيح"}[v.decision])}</b>
+      «${txt(v.evidence)}»　${txt(v.note)}</p>`).join("")}`).join("")}
+    ${r.issues.map(x=>`<p>فحص اللوحة ${num(x.index)} · ${txt(x.problem)}</p>`).join("")}
+    ${r.changes.map(x=>`<p>ما تغيّر في ${num(x.index)} · ${txt(x.reason)}</p>`).join("")}
+    </details>`).join("");
+  return `<div class="v6panel"><h3>من الفكرة إلى المراجعة</h3>
+    ${s.info.director.status==="NEEDS_FIX"?'<p class="wCall">تغيّرت الخطة بعد النقد. السجل السابق محفوظ. أعد التخطيط لمراجعة التصحيح.</p>':""}
+    <p>${txt(choice.originality)}</p><p>الخاتمة · ${txt(choice.closing)}</p>
+    <details class="wMore"><summary>مسار الأفكار · ${num(read.ideas.length)} فكرة</summary>
+    ${read.ideas.map(x=>`<p><b>${txt(x.name)}</b>　${txt(x.idea)}</p>`).join("")}
+    ${read.developed.map(x=>`<p><b>${txt(read.ideas.find(v=>v.code===x.code).name)}</b>　${[x.opening,x.middle,x.ending].map(txt).join(" ← ")}</p>`).join("")}</details>
+    ${scenes}</div>`;
+}
+
+function progress6(s) {
+  const content = s.info.inference.filter(x=>x.reply && x.accepted).map(row=>{
+    const r=row.reply;
+    const lines = row.phase==="discover" ? [r.understanding] :
+      row.phase==="compare" ? [r.reason] :
+      row.phase==="direct" ? r.boards.map(x=>x.visual) :
+      row.phase==="critic" ? [r.explanation,...r.reviews.filter(x=>x.decision!=="keep").map(x=>x.note)] :
+      r.changes.map(x=>x.reason);
+    return `<div class="v6panel"><b>${txt(row.task)}</b>${lines.map(x=>`<p>${txt(x)}</p>`).join("")}</div>`;
+  });
+  return card("نتائج المراحل المستلمة · مسودة", content.reverse().join(""));
+}
