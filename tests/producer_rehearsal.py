@@ -14,7 +14,7 @@ from producer.planning import inspect_plan
 CASES = Path(__file__).resolve().parents[1] / "producer" / "rehearsals.json"
 
 
-def run(out, model=None, with_order=False):
+def run(out, model=None, with_order=False, door=False):
     if out:
         out.mkdir(parents=True, exist_ok=False)
     advisor = None
@@ -24,6 +24,8 @@ def run(out, model=None, with_order=False):
         advisor = LocalAdvisor(model)
     rows = []
     tests = json.loads(CASES.read_text(encoding="utf-8"))
+    if door:
+        tests = [x for x in tests if x[0] in ("sound", "promise", "clue")]
     expected = {}
     if with_order:
         for label, text, position in json.loads(
@@ -65,6 +67,13 @@ def run(out, model=None, with_order=False):
                 assert all(c["status"] == "PASS" for c in inspect_plan(current))
                 assert bool(r["advice"]) == bool(model and r["is_fiction"]), cid
                 assert len(info["sample"]) == 5 or info["estimates"]["panels"] < 25
+                d = info["director"]
+                if r["is_fiction"]:
+                    assert len(d["boards"]) == d["expected"], cid
+                    if model:
+                        assert d["model_pass"] and d["model_pass"]["accepted"], cid
+                else:
+                    assert d["status"] == "WAITING_EVIDENCE" and not d["boards"]
             if cid in expected:
                 position = expected[cid]
                 assert r["pressure"] == r["parts"][position - 1]["text"], cid
@@ -118,5 +127,8 @@ if __name__ == "__main__":
     ap.add_argument(
         "--order", action="store_true", help="Include six position controls"
     )
+    ap.add_argument(
+        "--door", action="store_true", help="Only the three same-title door stories"
+    )
     args = ap.parse_args()
-    run(args.out, args.model, args.order)
+    run(args.out, args.model, args.order, args.door)

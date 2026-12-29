@@ -145,6 +145,17 @@ def estimate(b, info):
             seconds = max(1, round(b["panels"] * 60 / per_min))
             lo, hi = max(1, round(seconds * 0.85)), round(seconds * 1.15)
             reasons.append("اشتُق الزمن من عدد اللوحات المطلوب وكثافة العرض.")
+        elif info["route"] == "fiction" and b["idea"]:
+            parts = info["reading"]["parts"]
+            length = sum(len(v["text"].split()) for v in parts)
+            # Intro, reading and visual holds. Never treat word capacity as a writing quota.
+            reading = round(length * 60 / rate)
+            holds = min(3 * len(parts), max(3, reading))
+            seconds = max(18, reading + holds + 11)
+            lo, hi = round(seconds * 0.85), round(seconds * 1.15)
+            reasons.append(
+                f"في الموجز {length} كلمة و{len(parts)} مقاطع. خُصّصت {reading} ث للقراءة التقديرية و{holds} ث لاستيعاب التحولات و١١ ث للافتتاح والخاتمة، بحد أدنى ١٨ ث. سعة الكلمات سقف تخطيطي وليست طلبًا للحشو."
+            )
         else:
             lo, hi = min(
                 [AUTO.get(x, (120, 180)) for x in [b["audience"], *b["audiences"]]],
@@ -267,6 +278,8 @@ def estimate(b, info):
     arc = timing(seconds, info["reading"]["rhythm"])
     weights = [a["percent"] for a in arc]
     budget, boards = allocate(words, weights), allocate(panels, weights)
+    if info["route"] == "fiction" and panels >= len(arc):
+        boards = [1 + v for v in allocate(panels - len(arc), weights)]
     cursor = 1
     for i, a in enumerate(arc):
         n = boards[i]

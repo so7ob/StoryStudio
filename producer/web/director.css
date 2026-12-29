@@ -1,0 +1,270 @@
+#progress {
+  display: grid;
+  gap: 18px;
+}
+#progress .card {
+  padding: 28px;
+}
+.drow,
+.dfilter,
+.dreel,
+.dlist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.drow {
+  justify-content: space-between;
+}
+.drow b,
+.drow strong,
+.decision bdi {
+  color: var(--jade);
+}
+.drow small,
+.dsource,
+.dtag {
+  font-size: 13px;
+}
+.dfilter {
+  margin: 18px 0;
+}
+.dfilter input {
+  flex: 3 1 225px;
+}
+.dfilter select {
+  flex: 1 1 142px;
+}
+.decision {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.decision bdi {
+  font: 700 14px monospace;
+  margin-inline-end: 12px;
+}
+.decision summary {
+  font-weight: 700;
+}
+.decision p {
+  margin: 4px 0 14px;
+}
+.dboard,
+.doption,
+.dintro {
+  padding: 17px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  margin: 12px 0;
+  scroll-margin-top: 24px;
+  overflow-wrap: anywhere;
+}
+.dintro,
+.doption {
+  background: #f4f6ed;
+}
+.dintro b,
+.dintro small,
+.doption small,
+.dboard small,
+.dsource span {
+  display: block;
+}
+.dintro p,
+.doption p,
+.dboard p {
+  margin: 9px 0;
+}
+.dintro details {
+  font-size: 13px;
+}
+.dtag {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 9px;
+  margin: 8px 0 0;
+  background: var(--jade);
+  color: white;
+}
+.dreel {
+  flex-wrap: nowrap;
+  overflow: auto;
+  padding-block: 6px 12px;
+  scrollbar-width: thin;
+}
+.dreel button {
+  background: var(--leaf);
+  min-width: 76px;
+  flex: none;
+  font-size: 18px;
+  padding: 6px 10px;
+}
+.dreel button:hover,
+.dreel button:focus-visible {
+  background: #cce5d9;
+}
+.dreel small {
+  display: block;
+  font-size: 12px;
+}
+.dboard {
+  background: #fff;
+  border-inline-start: 4px solid var(--jade);
+}
+.dboard:focus {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+.dboard .dspeech {
+  background: #faf5e9;
+  border-radius: 12px 3px 12px 12px;
+  padding: 10px 14px;
+  font-size: 17px;
+  font-weight: 700;
+}
+.dsource {
+  color: var(--soft);
+}
+.dboard .dvisual {
+  line-height: 1.95;
+}
+.dboard .group,
+.doption .group,
+#director .group {
+  margin: 12px 0 0;
+}
+#director .group > summary {
+  font-size: 14px;
+}
+.dfacts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0 0;
+}
+.dfacts div {
+  padding: 10px;
+  background: #f4f7f4;
+  border-radius: 10px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.dfacts dt,
+#director output {
+  font-weight: 700;
+  color: var(--jade);
+}
+.dfacts dd {
+  margin: 3px 0 0;
+}
+.dlist {
+  margin: 12px 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+#director .dlist label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 400;
+  margin: 0;
+}
+#director input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--jade);
+}
+#director form > label,
+#director form > button,
+#director output {
+  display: block;
+  margin: 12px 0;
+}
+#director .dlist input {
+  margin: 0;
+}
+#director h3 {
+  font-size: 17px;
+  margin: 16px 0 10px;
+}
+#director,
+#progress,
+.dreel,
+.dstrip,
+.dboard,
+.doption,
+.dintro {
+  min-width: 0;
+  max-width: 100%;
+}
+#director,
+#progress {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 960px) {
+  .top .local {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .top {
+    height: auto;
+    flex-direction: column;
+    gap: 5px;
+    padding: 8px 0;
+  }
+  nav {
+    gap: 3px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  nav button {
+    padding: 6px 8px;
+    font-size: 13px;
+  }
+  .dfacts {
+    grid-template-columns: 1fr;
+  }
+  .dboard,
+  .doption,
+  .dintro,
+  #progress .card {
+    padding: 13px;
+  }
+  #director .group {
+    padding-inline: 2px;
+  }
+  .dboard .dspeech {
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dreel {
+    scroll-behavior: auto;
+  }
+}
+@media (min-width: 900px) {
+  .dstrip {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 16px;
+    margin-block: 12px;
+  }
+  .dboard {
+    margin: 0;
+  }
+  .dboard:has(details[open]) {
+    grid-column: span 2;
+  }
+  .briefside {
+    position: sticky;
+    top: 18px;
+  }
+  #director .daxes .dfacts,
+  .dangles #rubric .dfacts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

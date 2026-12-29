@@ -31,6 +31,9 @@ const extendedFields = [
   "lead",
   "motif",
   "turn",
+  "feel_from",
+  "feel_to",
+  "approach",
   "perspective",
   "fiction_reader",
   "reference_link",
@@ -420,7 +423,7 @@ function planDetail(i, quality) {
   if (i.sample)
     html += card(
       "اختبار انسجام الصورة مع العبارة",
-      "<small>بطاقات أولية لاختبار التعبير. لم تُنتج صور أو رواية معتمدة.</small>" +
+      "<small>عيّنة أولية من التوزيع الزمني العام قبل ضبط وقفات المعالجة. اعتمد أوقات المعالجة المشهدية عند المراجعة. لم تُنتج صور أو رواية معتمدة.</small>" +
         i.sample
           .map(
             (c, n) =>

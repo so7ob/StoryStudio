@@ -7,6 +7,8 @@
     <title>مدير الإنتاج · استوديو الحكاية</title>
     <link rel="icon" href="/mark.svg" />
     <link rel="stylesheet" href="/studio.css" />
+    <link rel="stylesheet" href="/director.css" />
+    <script src="/director.js" defer></script>
     <script src="/reading.js" defer></script>
     <script src="/studio-plus.js" defer></script>
     <script src="/studio.js" defer></script>
@@ -22,12 +24,14 @@
         <nav>
           <button id="desk" class="on">مدير الإنتاج</button
           ><button id="history">الخطط المحفوظة <b id="count">٠</b></button>
+          <button id="mandate">قرارات الوكيل</button>
         </nav>
         <span class="local"><i></i> محلي على جهازك</span>
       </div>
     </header>
     <main class="wrap">
       <div role="alert" id="error" hidden></div>
+      <section id="progress" hidden></section>
       <section id="editor" hidden>
         <div class="hero">
           <div>
@@ -129,6 +133,21 @@
               <label
                 >التفصيل المرئي في البداية<input name="motif" maxlength="60" placeholder="ماذا نرى أولاً؟"
               /></label>
+              <label
+                >شعور البداية<input name="feel_from" maxlength="48" placeholder="يُستنتج من الهدف إن أمكن"
+              /></label>
+              <label
+                >الشعور الذي نصل إليه<input name="feel_to" maxlength="48" placeholder="مثلاً الفضول"
+              /></label>
+              <label
+                >مسار اللوحات<select name="approach">
+                  <option value="adaptive">حسب الحدث</option>
+                  <option value="detail">التفصيل أولاً</option>
+                  <option value="witness">عين الشخصية</option>
+                  <option value="distance">المكان والمسافة</option>
+                  <option value="echo">تكرار الكادر بمعنى جديد</option>
+                </select></label
+              >
               <label
                 >زاوية المعالجة<select name="perspective">
                   <option value="primary">المعالجة الأولى</option>

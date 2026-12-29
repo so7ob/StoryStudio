@@ -11,10 +11,14 @@ from pathlib import Path
 
 from ziydia_live.core import ROOT, Access, Failure
 
+from .boards import FIELDS
 from .controls import inspect_draft, options
 from .direction import GESTURES
 from .knowledge import catalog
 from .manager import Conflict, Manager
+from .mandate import register
+from .mastery import BLOCKERS, CONDITIONS
+from .mastery import WEIGHTS as MASTERY
 from .spec import AGENTS, AUDIENCES, CATEGORIES, LANGUAGES, MODES, STYLES
 
 WEB = Path(__file__).parent / "web"
@@ -29,6 +33,13 @@ OPTIONS = {
     **options(),
     "knowledge": catalog(),
     "gestures": GESTURES,
+    "director": {
+        "fields": FIELDS,
+        "weights": MASTERY,
+        "blockers": BLOCKERS,
+        "conditions": CONDITIONS,
+        "register": register(),
+    },
     "rehearsals": json.loads(
         WEB.with_name("rehearsals.json").read_text(encoding="utf-8")
     ),

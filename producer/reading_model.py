@@ -1,5 +1,7 @@
 """Shape and validate the optional fiction adviser's entire I/O."""
 
+from .intent import trajectory
+
 LENSES = {
     "gaze": ("اتجاه النظر", "ابدأ بالنظرة واجعل ما تتبعه خارج حدود الصورة."),
     "object": ("التفصيل", "قرّب التفصيل واترك حركة الشخصية عند حافة الصورة."),
@@ -38,6 +40,7 @@ def request_for(b, r):
     segments = {str(k + 1): v["text"] for k, v in enumerate(r["parts"])}
     candidates = {k: v for k, v in segments.items() if int(k) <= (r["pivot"] or 1)}
     moods = r["moods"]
+    pair, _ = trajectory(b)
     if len(segments) > 16:
         # Bound the local context while keeping every *referenced* number unchanged.
         head = list(segments)[:6]
@@ -53,7 +56,9 @@ def request_for(b, r):
         "choices": {
             "tension": candidates,
             "lens": {k: LENSES[k][0] for k in r["lenses"]},
-            "emotion": {k: MOODS[k][0] + " ← " + MOODS[k][1] for k in moods},
+            "emotion": {"owner": " ← ".join(pair)}
+            if pair
+            else {k: MOODS[k][0] + " ← " + MOODS[k][1] for k in moods},
         },
     }
 

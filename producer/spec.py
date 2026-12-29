@@ -252,7 +252,7 @@ def scope(b):
     # Conservative routing hints. These never attest to a fact or authorize writing.
     text = normalized(
         " ".join(
-            b[k]
+            b.get(k, "")
             for k in (
                 "topic",
                 "idea",
@@ -263,6 +263,8 @@ def scope(b):
                 "turn",
                 "lead",
                 "motif",
+                "feel_from",
+                "feel_to",
             )
         )
     )

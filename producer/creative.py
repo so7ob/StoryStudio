@@ -3,6 +3,7 @@
 import re
 
 from .factual import GUARDED, evidence_plan
+from .intent import conflict, trajectory
 from .reading import fold, lexeme, read_request, tokens
 from .reading_model import LENSES, MOODS
 from .treatments import METHODS
@@ -83,7 +84,7 @@ def hook(r, m):
         return (
             f"هل يسعف الوقت {lead} لإيصال {detail}؟"
             if lead and re.search("تحمل|يحمل|يوصل|توصيل", fold(title))
-            else f"ما الذي سيغيّر الطريق عند {detail}؟"
+            else f"ما الذي يعترض الرحلة عند {detail}؟"
         )
     if key == "repeat":
         return f"لماذا تتكرّر المشكلة مع {detail} في كل محاولة؟"
@@ -129,6 +130,8 @@ def start_reading(b, info):
 
 def working_limits(b, info):
     r = info["reading"]
+    if r["is_fiction"] and (issue := conflict(b)):
+        info["issues"].append(issue)
     if not r["is_fiction"] and b["motif"]:
         info["estimates"]["warnings"].append(
             "يظل التفصيل البصري المطلوب قيد التحقيق. لا يعامل كشاهد."
@@ -238,7 +241,7 @@ def stage_opening(r):
         "repeat": f"ثبّت نقطة انطلاق {prop} في ذاكرة المشاهد قبل تكرار الحركة.",
         "memory": f"اجعل {prop} نقطة التقاء الزمنين.",
         "repair": f"اقترب من الجزء المتضرر في {prop} بقدر ما يراه {actor}.",
-        "journey": f"دع العين تنتقل من {prop} إلى امتداد الطريق أمام {actor}.",
+        "journey": f"دع العين تنتقل من {prop} إلى المسافة الباقية أمام {actor}.",
         "reversal": f"حدّد موقع {prop} من الحافة حتى نستعيده عند العودة.",
         "race": f"اجعل {prop} مرجعًا يقيس به المشاهد مقدار التقدّم.",
     }.get(k, f"وجّه النظر إلى {prop} لحظة تغيّر الفعل.")
@@ -311,7 +314,15 @@ def direct_story(s, interpretation=None):
         lens = next(x for x in r["lenses"] if x != lens)
     start = method.other if alt else method.start
     opposite = method.start if alt else method.other
-    before, after, voice = MOODS[mood]
+    pair, origin = trajectory(b) if fiction else ([], "")
+    if pair:
+        before, after = pair
+        voice = f"ابدأ بإحساس {before}، ثم غيّر النبرة عند أول علامة على {after} قبل الوصول إلى الخاتمة."
+    else:
+        before, after, voice = MOODS[mood]
+    r["feeling_origin"] = origin or (
+        "اقتراح النموذج" if interpretation else "اقتراح القواعد"
+    )
     name, cue = LENSES[lens]
     silent = p["voice"] == "صامت"
     young = bool({b["audience"], *b["audiences"]} & {"early", "child"})
@@ -511,6 +522,9 @@ def check_grounding(s):
         if i["sample"][0]["role"] == "ask" and i["sample"][0][
             "focus"
         ] != opening_subject(r):
+            return False
+        expected, _ = trajectory(b)
+        if expected and r.get("feeling") != expected:
             return False
         original = read_request(b, {"route": "fiction"})
         if any(

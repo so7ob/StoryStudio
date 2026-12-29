@@ -367,6 +367,13 @@ def configure(data, field, choice, number, audiences):
         "lead": field("lead", 60),
         "motif": field("motif", 60),
         "turn": field("turn", 300),
+        "feel_from": field("feel_from", 48),
+        "feel_to": field("feel_to", 48),
+        "approach": choice(
+            "approach",
+            ("adaptive", "detail", "witness", "distance", "echo"),
+            "adaptive",
+        ),
         "perspective": choice("perspective", ("primary", "alternate"), "primary"),
         "fiction_reader": choice("fiction_reader", ("auto", "rules"), "auto"),
         "series": field("series", 100),

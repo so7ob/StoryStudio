@@ -10,8 +10,10 @@ from pathlib import Path
 
 from ziydia_live.core import fingerprint, write
 
+from .boards import amend, apply_shots, build, shot_request
 from .direction import angle_keys, design_input, direct
 from .knowledge import Knowledge
+from .mastery import record
 from .planning import inspect_plan, prepare
 from .quality import GATES, WEIGHTS
 from .reading_model import accepted, request_for
@@ -239,6 +241,72 @@ class Manager:
                 return self.snapshot()
             if s["status"] == "PAUSED" and action != "archive":
                 raise Conflict("استأنف الخطة قبل تعديلها.")
+            if action in ("board_edit", "approach", "review"):
+                d = s["info"].get("director")
+                if (
+                    not d
+                    or s["status"] != "WAITING_USER"
+                    or s["steps"][1]["status"] != "WAITING_USER"
+                    or not s.get("digest")
+                    or data.get("digest") != s["digest"]
+                    or s["digest"] != plan_digest(s)
+                ):
+                    raise Conflict(
+                        "المراجعة متاحة للنسخة الحالية من الخطة قبل اعتمادها."
+                    )
+                if action == "approach":
+                    if "exploration" not in d or data.get("approach") == s["brief"].get(
+                        "approach"
+                    ):
+                        raise ValueError("اختر معالجة بديلة من القائمة.")
+                    return self.begin(
+                        brief({**s["brief"], "approach": data.get("approach")}), s
+                    )
+                if action == "review":
+                    result = record(s, data, stamp())
+                    s.setdefault("reviews", []).append(result)
+                    event(
+                        s,
+                        "سجّلت مراجعة مرتبطة بهذه النسخة. بقي اعتماد الوكيل معلّقًا.",
+                        "owner",
+                    )
+                else:
+                    changed = amend(s, data)
+                    old = s["version"]
+                    write(self.path(s["id"]).with_name(f"v{old}.json"), s)
+                    s.update(
+                        version=old + 1,
+                        plan_approved=False,
+                        approved=False,
+                        exported=False,
+                        handoff=None,
+                        reviews=[],
+                    )
+                    for step in s["steps"]:
+                        step["brief_version"] = s["version"]
+                    e = s["info"]["estimates"]
+                    s["info"].update(
+                        director=changed,
+                        changes=["board." + data["board"]],
+                        comparison={
+                            "version": old,
+                            "previous": {
+                                k: e[k] for k in ("seconds", "words", "panels")
+                            },
+                            "same_input": True,
+                            "prior_approval": False,
+                        },
+                    )
+                    s["digest"] = plan_digest(s)
+                    event(
+                        s,
+                        "حفظت تصحيح اللوحة "
+                        + data["board"]
+                        + " في نسخة جديدة وأعدت فحوص اللوحات. تبقى المراجعات على نسختها الأصلية.",
+                        "owner",
+                    )
+                self.save(s)
+                return self.snapshot()
             if action in ("add_card", "disable_card"):
                 self.knowledge.change(s, data, stamp())
                 event(
@@ -288,6 +356,16 @@ class Manager:
                     or plan_digest(s) != s["digest"]
                 ):
                     raise Conflict("تحتاج الخطة إلى مراجعة المدخلات.")
+                if (
+                    s["info"].get("director", {}).get("status")
+                    in ("NEEDS_FIX", "NEEDS_MATERIAL")
+                    and s["brief"]["idea"]
+                ):
+                    raise Conflict("راجع فحوص اللوحات وصحّح المعالجة قبل اعتماد خطتها.")
+                if any(v["decision"] == "amend" for v in s.get("reviews", [])):
+                    raise Conflict(
+                        "توجد ملاحظات تتطلّب تصحيحًا. عدّل اللوحة أو الموجز أولًا."
+                    )
                 event(s, "اعتمدتَ هذه النسخة من الخطة.", "owner")
                 plan_ready(s)
             elif action == "remember":
@@ -436,6 +514,45 @@ class Manager:
             OverflowError,
         ):
             pass
+        shots = None
+        drafted = False
+        if interpretation and callable(
+            getattr(type(self.advisor), "choose_shots", None)
+        ):
+            # Publish a real intermediate checkpoint. Never hold the lock during inference.
+            with self.lock:
+                if (
+                    not self.current
+                    or self.current["id"] != s["id"]
+                    or self.current["sequence"] != s["sequence"]
+                ):
+                    return
+                event(
+                    s,
+                    "تلقّيت الاختيارات الدرامية. أعدّ اللوحات وأفحص إمكان اقتراح الكادرات محليًا.",
+                )
+                self.save(s)
+                s = deepcopy(s)
+            direct(s, angle, interpretation)
+            s["info"]["director"] = build(s)
+            drafted = True
+            request = shot_request(s)
+            if request:
+                started = stamp()
+                try:
+                    result = self.advisor.choose_shots(deepcopy(request))
+                except (
+                    RuntimeError,
+                    ValueError,
+                    TypeError,
+                    OSError,
+                    KeyError,
+                    IndexError,
+                    AttributeError,
+                    OverflowError,
+                ):
+                    result = None
+                shots = apply_shots(s, request, result, started, stamp())
         with self.lock:
             if (
                 not self.current
@@ -455,11 +572,20 @@ class Manager:
                     s,
                     "لم تُقبل استجابة النموذج. واصل المدير بالتحليل المحلي المقيّد بالطلب.",
                 )
-            self.finish(s, angle, interpretation)
+            if drafted and shots is not None:
+                event(
+                    s,
+                    "طبّقت اختيارات الكادر المقيدة لكل لوحة. سطور القصة من الموجز، والتوجيهات من القواعد."
+                    if shots
+                    else "رُفض إخراج النموذج للكادرات. بقيت اقتراحات القواعد مع توثيق الإخفاق.",
+                )
+            self.finish(s, angle, interpretation, drafted)
 
-    def finish(self, s, selected=None, interpretation=None):
-        direct(s, selected, interpretation)
+    def finish(self, s, selected=None, interpretation=None, drafted=False):
         info = s["info"]
+        if not drafted:
+            direct(s, selected, interpretation)
+            info["director"] = build(s)
         event(
             s,
             "المعالجة المقترحة «"
@@ -478,7 +604,13 @@ class Manager:
             "تحقّقت من اتساق التوقيت واللوحات وأعددت شروط التكليف دون استدعاء أي وكيل آخر.",
         )
         event(s, "أعددت خطة المراحل وتقديرات السرد وحدود الجودة.")
-        if s["brief"]["mode"] == "auto":
+        if (
+            info["director"]["status"] in ("NEEDS_FIX", "NEEDS_MATERIAL")
+            and s["brief"]["idea"]
+        ):
+            s["status"] = s["steps"][1]["status"] = "WAITING_USER"
+            event(s, "الاعتماد معلّق حتى تُعالج ملاحظات اللوحات.")
+        elif s["brief"]["mode"] == "auto":
             event(s, "اعتُمدت الخطة وفق النمط التلقائي.")
             plan_ready(s)
         else:

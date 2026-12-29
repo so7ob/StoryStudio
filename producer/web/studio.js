@@ -50,8 +50,9 @@ async function request(path, payload) {
 function show(name) {
   clearTimeout(timer);
   alertText("");
-  for (const id of ["editor", "plan", "archive"]) $(id).hidden = id !== name;
-  $("desk").classList.toggle("on", name !== "archive");
+  for (const id of ["editor", "plan", "archive", "progress"]) $(id).hidden = id !== name;
+  $("desk").classList.toggle("on", !["archive", "progress"].includes(name));
+  $("mandate").classList.toggle("on", name === "progress");
   $("history").classList.toggle("on", name === "archive");
   $("count").textContent = num(data.history.length);
   window.scrollTo(0, 0);
@@ -169,7 +170,11 @@ function renderPlan(s, readonly = false) {
   const actions = [];
   if (paused && !readonly) actions.push(button("resume", "استئناف", true));
   if (active && !legacy && s.status === "WAITING_USER")
-    actions.push(button("approve", intake ? "اعتماد الطلب" : "اعتماد الخطة", true));
+    if (
+      !s.reviews?.some((v) => v.decision === "amend") &&
+      !(b.idea && ["NEEDS_FIX", "NEEDS_MATERIAL"].includes(info.director?.status))
+    )
+      actions.push(button("approve", intake ? "اعتماد الطلب" : "اعتماد الخطة", true));
   if (active)
     actions.push(button("edit", "تعديل الطلب", s.status === "WAITING_INPUT" || s.status === "HELD"));
   if (active) actions.push(button("replan", legacy ? "ترقية الخطة مع حفظ الأصل" : "إعادة التخطيط", legacy));
@@ -225,7 +230,10 @@ function renderPlan(s, readonly = false) {
       b.duration_mode === "auto" ? "المدة التقديرية" : "المدة المستهدفة",
       e.seconds ? num(e.seconds) + " ثانية" : "حسب المعنى",
     ) +
-    stat("تقدير كلمات الراوي", e.words != null ? num(e.words) : "بعد النص") +
+    stat(
+      info.director?.boards?.length ? "سعة السرد بالكلمات" : "تقدير كلمات الراوي",
+      e.words != null ? num(e.words) : "بعد النص",
+    ) +
     stat(e.fixed_panels ? "اللوحات المطلوبة" : "تقدير اللوحات", e.panels ? num(e.panels) : "حسب المشاهد") +
     stat("الإنفاق الخارجي", "معطّل") +
     "</div>";
@@ -238,7 +246,24 @@ function renderPlan(s, readonly = false) {
     '<div class="actions">' +
     actions.join("") +
     "</div></section>";
-  html += readingCard(s, active && !legacy) + extras(s);
+  html += readingCard(s, active && !legacy);
+  if (info.director)
+    html +=
+      '</div><aside class="stack briefside">' +
+      card(
+        "تقدّم المعالجة",
+        "<p>" +
+          txt(info.director.reason) +
+          "</p><p>النسخة " +
+          num(s.version) +
+          " · " +
+          num(info.director.boards.length) +
+          ' لوحة</p><button type="button" id="toStoryboard">انتقل إلى المعالجة</button>',
+      ) +
+      "</aside></div>" +
+      directorCard(s, active && s.status === "WAITING_USER") +
+      '<div class="layout"><div class="stack">';
+  html += extras(s);
   if (info.research) {
     const r = info.research;
     html += card(
@@ -358,6 +383,7 @@ function renderPlan(s, readonly = false) {
         "</div>",
     );
   $("plan").innerHTML = html + "</aside></div>";
+  if ($("toStoryboard")) $("toStoryboard").onclick = () => focusRow("director");
   if ($("scope"))
     $("scope").onchange = () => {
       $("boardRow").hidden = $("scope").value !== "scene";
@@ -420,8 +446,10 @@ async function command(action, extra = {}) {
       ...extra,
     });
     home();
+    return true;
   } catch (err) {
     alertText(err.message);
+    return false;
   } finally {
     busy = false;
     $("start").disabled = false;
@@ -532,6 +560,7 @@ async function init() {
       example("راعي الماعز الصغير الذي سمع جرسًا من بئر جافة في قرية يمنية", "fiction");
     $("key").onclick = () => example("طفلة تعيد مفتاحًا ضائعًا في سوق صنعاء", "fiction");
     form.oninput = preview;
+    $("mandate").onclick = showRegister;
     $("history").onclick = archive;
     $("desk").onclick = refresh;
     $("cancelEdit").onclick = home;
