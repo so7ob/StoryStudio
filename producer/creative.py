@@ -199,6 +199,51 @@ def first_line(b, question, key):
     return line
 
 
+def opening_subject(r):
+    """A motif can stay off camera even when someone has already named it."""
+    k, alt = r["method"], r["variant"] == "alternate"
+    if k in ("sound", "gesture", "absence"):
+        return r["lead"] or "اتجاه النظر"
+    if alt and k in ("clue", "promise", "secret", "journey"):
+        return {
+            "clue": "موضع من يدّعي الملكية",
+            "promise": "طرف الاختيار",
+            "secret": "الفراغ",
+            "journey": "اتجاه الطريق",
+        }[k]
+    return r["prop"] or r["lead"] or r.get("subject") or r["lens"]
+
+
+def stage_opening(r):
+    """Relate the visible subject to the action, without forcing both into view."""
+    k = r["method"]
+    actor = "«" + r["lead"] + "»" if r["lead"] else "الشخصية"
+    if k == "absence":
+        return f"احسب طول السكون من ثبات نظرة {actor} بعد فوات الموعد."
+    if k in ("sound", "gesture"):
+        if k == "sound":
+            barrier = re.search(
+                r"(?:خلف|وراء)\s+((?:ال)?(?:باب|جدار|ستار|سور|نافذة)\b[^،.؟]*)",
+                r["premise"],
+            )
+            if barrier:
+                return f"توقّف مع نظرة {actor} عند «{short(barrier[1], 34)}». لا تعبر إلى الجهة الأخرى بعد."
+        return f"اترك مجالًا أمام نظرة {actor} حتى تستقر عند الحافة."
+    if r["variant"] == "alternate" or not r["prop"]:
+        return ""
+    prop = "«" + label(r["prop"]) + "»"
+    return {
+        "promise": f"اترك مسافة صغيرة بين يد {actor} و{prop} تكفي لرؤية التردّد.",
+        "clue": f"احتفظ بالحجم نفسه عند العودة إلى {prop} كي يسهل اختبار الوصف.",
+        "repeat": f"ثبّت نقطة انطلاق {prop} في ذاكرة المشاهد قبل تكرار الحركة.",
+        "memory": f"اجعل {prop} نقطة التقاء الزمنين.",
+        "repair": f"اقترب من الجزء المتضرر في {prop} بقدر ما يراه {actor}.",
+        "journey": f"دع العين تنتقل من {prop} إلى امتداد الطريق أمام {actor}.",
+        "reversal": f"حدّد موقع {prop} من الحافة حتى نستعيده عند العودة.",
+        "race": f"اجعل {prop} مرجعًا يقيس به المشاهد مقدار التقدّم.",
+    }.get(k, f"وجّه النظر إلى {prop} لحظة تغيّر الفعل.")
+
+
 def adapt_frames(r, start, wait, reveal, response, echo):
     """Distinguish different physical clues or changes within the same narrative technique."""
     tension = fold(r["pressure"])
@@ -294,10 +339,9 @@ def direct_story(s, interpretation=None):
     if fiction:
         if not focus:
             focus = short(r["premise"], 40)
-        detail = f"نقطة الانتباه الأولى هي «{focus}»."
-        if r["lead"] and r["prop"] and r["lead"] != r["prop"]:
-            detail = f"أبقِ «{r['lead']}» و«{r['prop']}» في علاقة واضحة داخل الكادر."
-        start += " " + detail
+        detail = stage_opening(r)
+        if detail:
+            start += " " + detail
         if r["pressure"]:
             r["why"] = (
                 "العقبة التي غيّرت المسار في الموجز هي «"
@@ -464,6 +508,10 @@ def check_grounding(s):
     if r["pressure"] and r["pressure"] not in [p["text"] for p in r["parts"]]:
         return False
     if r["is_fiction"]:
+        if i["sample"][0]["role"] == "ask" and i["sample"][0][
+            "focus"
+        ] != opening_subject(r):
+            return False
         original = read_request(b, {"route": "fiction"})
         if any(
             original[a] != r[a]

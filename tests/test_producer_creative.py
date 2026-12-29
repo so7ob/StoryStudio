@@ -91,6 +91,22 @@ class Readings(unittest.TestCase):
         self.assertEqual(s["info"]["reading"]["method"], "clue")
         self.assertNotIn("الجرس", s["info"]["question"])
 
+    def test_offscreen_sound_does_not_demand_the_prop_in_frame(self):
+        for perspective in ("primary", "alternate"):
+            for key in ("sound", "echo", "absence"):
+                with self.subTest(perspective=perspective, key=key):
+                    s = self.plan(key, perspective=perspective)
+                    r = s["info"]["reading"]
+                    first = s["info"]["sample"][0]
+                    self.assertEqual(first["focus"], r["lead"])
+                    self.assertNotIn("داخل الكادر", first["direction"])
+                    if key == "sound":
+                        self.assertIn("باب الدكان", first["direction"])
+                        self.assertNotIn("جرس", first["direction"])
+                        self.assertNotIn("عصفور", first["direction"])
+                    first["focus"] = r["prop"]
+                    self.assertFalse(check_grounding(s))
+
     def test_negated_sound(self):
         s = self.plan("absence")
         self.assertEqual(s["info"]["reading"]["method"], "absence")

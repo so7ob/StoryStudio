@@ -1,7 +1,7 @@
 """Direct the host, not historical characters. No scene describes an unverified event."""
 
 from .controls import MENU
-from .creative import direct_story
+from .creative import direct_story, opening_subject
 from .factual import GUARDED
 from .treatments import METHODS
 
@@ -274,7 +274,11 @@ def direct(s, selected=None, interpretation=None):
             )
         )
         line = r["preview"] if kind == "ask" and not silent else ""
-        focus = r["prop"] or r["lead"] or r.get("subject") or r["lens"]
+        focus = r["lens"]
+        if kind == "ask" and r["is_fiction"]:
+            focus = opening_subject(r)
+        elif kind in ("ask", "close"):
+            focus = r["prop"] or r["lead"] or r.get("subject") or r["lens"]
 
         until = cells[index][1] if index < n else e["seconds"]
         cards.append(
@@ -285,7 +289,7 @@ def direct(s, selected=None, interpretation=None):
                 "beat": phase,
                 "purpose": titles[kind],
                 "role": kind,
-                "focus": focus if kind in ("ask", "close") else r["lens"],
+                "focus": focus,
                 "feeling": feeling,
                 "line": line or None,
                 "bubble": bubble,
