@@ -46,6 +46,11 @@ class Saved:
 class Director(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        from unittest.mock import patch
+        from producer import astra_story
+        # Exercise V6 persistence using its original contract only in this fixture.
+        for target, value in (("v7.drive",astra_story.drive),("v7.prepare",lambda ctx:ctx),("RULES7",astra_story.RULES)):
+            cls.enterClassContext(patch("producer.astra_story."+target, value))
         cls.home = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls.home.cleanup)
         cls.cases = {}

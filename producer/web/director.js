@@ -223,20 +223,51 @@ document.addEventListener("submit", async (ev) => {
   }
 });
 
-function momentList6(c, moments) {
-  const time6 = (v) => (v/1000).toFixed(3);
-  return `<div class="v6panel">
-    <b>تتابع النطق والصورة</b>
-    ${moments.map(m=>`<div class="m6"><bdi>${time6(m.from)} – ${time6(m.to)}</bdi>
-    <strong>${txt(m.text || "بلا نطق")}</strong><span>${txt(m.visual)}</span></div>`).join("")}
-    <p>الصوت · ${txt(c.effect)}　 |　 التزامن · ${txt(c.sync)}</p></div>`;
+function momentList6(c,moments) {
+  const time=v=>(v/1000).toFixed(3);
+  const sizes={insert:"تفصيل",context:"سياق",face:"وجه",action:"فعل"};
+  let display="";
+  return '<div class="v6panel"><b>تتابع النطق والصورة</b>'+moments.map(m=>{
+    if(m.caption==="replace") display=m.text;
+    if(m.caption==="append") display+=" "+m.text;
+    if(m.caption==="clear") display="";
+    return `<div class="m6"><bdi>${time(m.from)} – ${time(m.to)}</bdi>
+      <strong>${txt(m.text||"بلا نطق")}</strong><span>${txt(m.visual)}</span></div>
+      ${m.caption?`<p class="marks7">${m.transition==="cut"?"قطع":"استمرار"} · ${sizes[m.size]} · حركة عند ${time(m.from+m.motion_at)} ث
+      ${m.fx_at<0?"":" · مؤثر عند "+time(m.from+m.fx_at)+" ث"}
+      <br>${txt({append:"تراكم",hold:"تثبيت",clear:"مسح",replace:"استبدال"}[m.caption])}
+      ${display?" «"+txt(display)+"»":""}${m.bold?" · تثقيل «"+txt(m.bold)+"»":""}
+      ${m.break_before?" · سطر ثانٍ من «"+txt(m.break_before)+"»":""}</p>`:""}`;
+  }).join("")+`<p>الصوت · ${txt(c.effect)}　 |　 التزامن · ${txt(c.sync)}</p></div>`;
+}
+
+function compare7(result) {
+  if (!result.juries) return "";
+  const name=v=>txt(result.read.ideas.find(a=>a.code===v)?.name);
+  const votes=result.juries.map((v,j)=>`<section><h4>الاقتراع ${num(j+1)} · ${name(v.selected)}</h4>
+    <p>${txt(v.reason)}</p><p>المخاطرة · ${txt(v.risk)}</p>
+    ${v.finalists.map(item=>`<details><summary>${name(item.code)}</summary>
+      <bdi>${item.ratings.join(" / ")}</bdi><p>${txt(item.advantage)} · ${txt(item.risk)}</p></details>`).join("")}</section>`).join("");
+  const ab=result.snapshots.map((v,j)=>{
+    const m=result.rounds[j].metrics;
+    return `<section><h4>النسخة ${num(j+1)} · ${name(v.choice.selected)}</h4>
+      <p>${num(v.shots.length)} لوحات · ${num(m.drawings)} تكوينات · ${dtime(m.ms)} ث · ${num(m.wpm)} كلمة بالدقيقة</p>
+      <p>توقّف النطق ${num(m.pause_pct)}% · أطول وقفة ${dtime(m.longest_pause)} ث</p>
+      ${v.shots.map((x,k)=>`<details><summary>${num(k+1)} · ${txt(x.role)} · ${dtime(x.moments.reduce((a,b)=>a+b.ms,0))} ث</summary>
+      <p>${txt(x.visual)}</p><p>بلا كلام · ${txt(x.silent_read)}</p><p>موقع الحكواتي · ${txt(x.placement)}</p>
+      <p>${txt(x.gesture)}</p><p>${x.moments.map(b=>txt(b.words||"⟡")).join(" / ")}</p></details>`).join("")}</section>`;
+  }).join("");
+  return `<details class="wMore"><summary>مقارنتان بترتيب معكوس وترجيح المخرج</summary>
+    <div class="duo7">${votes}</div><p>${txt(result.choice.reason)}</p></details>
+    <details class="wMore" open><summary>تغيّر التتابع والإيقاع عبر النسخ</summary><div class="duo7">${ab}</div></details>`;
 }
 
 function auditTrail6(s) {
   const {choice, rounds, read}=s.info.creative.result;
   const scenes=rounds.map(r=>`<details class="wMore"><summary>المراجعة ${num(r.pass_number)} ·
-    ${r.changes.length ? "تحسين " + num(r.changes.length) + " من اللوحات" : "انتهى النقد وبقي قرار المالك"}</summary>
-    ${r.findings.map(z=>`<p>${txt(z.explanation)}</p>${z.reviews.map(v=>
+    ${r.strategy==="rebuild" ? "إعادة بناء التتابع" : r.changes.length ? "تحسين " + num(r.changes.length) + " من اللوحات" : "انتهى النقد وبقي قرار المالك"}</summary>
+    ${r.findings.map(z=>`<p>${txt(z.explanation)}</p>${z.strategy?`<p>دون صوت أو نص · ${txt(z.silent_test)}</p>
+      <p>الإيقاع · ${txt(z.rhythm_test)}</p><p>التموضع · ${txt(z.blocking_test)}</p><p>البديل · ${txt(z.alternative)}</p>`:""}${z.reviews.map(v=>
       `<p><b>لوحة ${num(v.index)} · ${txt({keep:"احتفاظ",improve:"تحسين",fix:"تصحيح"}[v.decision])}</b>
       «${txt(v.evidence)}»　${txt(v.note)}</p>`).join("")}`).join("")}
     ${r.issues.map(x=>`<p>فحص اللوحة ${num(x.index)} · ${txt(x.problem)}</p>`).join("")}
@@ -248,14 +279,14 @@ function auditTrail6(s) {
     <details class="wMore"><summary>مسار الأفكار · ${num(read.ideas.length)} فكرة</summary>
     ${read.ideas.map(x=>`<p><b>${txt(x.name)}</b>　${txt(x.idea)}</p>`).join("")}
     ${read.developed.map(x=>`<p><b>${txt(read.ideas.find(v=>v.code===x.code).name)}</b>　${[x.opening,x.middle,x.ending].map(txt).join(" ← ")}</p>`).join("")}</details>
-    ${scenes}</div>`;
+    ${compare7(s.info.creative.result)}${scenes}</div>`;
 }
 
 function progress6(s) {
   const content = s.info.inference.filter(x=>x.reply && x.accepted).map(row=>{
     const r=row.reply;
     const lines = row.phase==="discover" ? [r.understanding] :
-      row.phase==="compare" ? [r.reason] :
+      ["compare","rebuild","jury","counter"].includes(row.phase) ? [r.reason] :
       row.phase==="direct" ? r.boards.map(x=>x.visual) :
       row.phase==="critic" ? [r.explanation,...r.reviews.filter(x=>x.decision!=="keep").map(x=>x.note)] :
       r.changes.map(x=>x.reason);

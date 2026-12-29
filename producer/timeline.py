@@ -247,7 +247,13 @@ def tracks(s, d):
     for j, c in enumerate(boards):
         start, end = c["clock"]
         moments = d.get("moments", {}).get(c["id"])
-        if moments is None:
+        cumulative = d.get("revision") == 7 and p["bubble"] in (
+            "النص المنطوق كاملًا", "ترجمة منفصلة", "سرد منفصل")
+        if cumulative:
+            from .v7_timing import screen
+            units = [dict(state, board=c["id"], dir="rtl", **{"from":m["from"], "to":m["to"]})
+                     for m,state in zip(moments,screen(moments),strict=True) if state["text"]]
+        elif moments is None:
             units = phrase_cues(c, p["bubble"])
         else:
             units = []
@@ -268,7 +274,7 @@ def tracks(s, d):
         cues.extend(units)
         if (
             p["bubble"] == "النص المنطوق كاملًا"
-            and " ".join(x["text"] for x in units) != c["text"]
+            and " ".join(x["text"] for x in (moments if cumulative else units) if x["text"]) != c["text"]
         ):
             checks.append(c["id"] + " اختلاف البالون")
         words += len(c["text"].split())
@@ -347,6 +353,17 @@ def tracks(s, d):
                 "review": c["test"],
             }
         )
+        if d.get("revision") == 7:
+            from .boards import SHOTS
+            events = []
+            for m in moments:
+                start = m["from"]
+                events.append(dict(at=start, until=m["to"], visual=m["visual"],
+                                   size=SHOTS[m["size"]][0], transition=m["transition"],
+                                   motion_ms=start+m["motion_at"],
+                                   fx_ms=start+m["fx_at"] if m["fx_at"]>=0 else None))
+            cuts[-1]["subshots"] = events
+            audio[-1]["fx_ms"] = next((v["fx_ms"] for v in events if v["fx_ms"] is not None), None)
     layers = []
     for line, actor in zip(boards, d["cast"], strict=True):
         layers.extend(

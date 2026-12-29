@@ -1,5 +1,8 @@
 """A01 production workflow. Only the selected Astra session takes artistic decisions."""
 import hashlib
+from contextlib import nullcontext
+from . import v7
+from .v7_contract import RULES7
 import json
 from copy import deepcopy
 
@@ -108,7 +111,7 @@ def drive(ctx, ask):
 def run(manager,state,stamp,event):
     from .astra_render import project
     info=state["info"]
-    context=context_for(state)
+    context=v7.prepare(context_for(state))
     rows=info["inference"]
     started=stamp()
 
@@ -130,15 +133,24 @@ def run(manager,state,stamp,event):
         for attempt in range(2):
             check(len(rows)<state["brief"]["max_local_calls"],"بلغت سقف الطلبات قبل اكتمال النقد. لم تُعتمد النتيجة.")
             announce(f"Astra · {task}" + (" · تصحيح بنية الإجابة" if attempt else ""))
-            body=prompt+RULES
+            body=prompt+RULES7
             row=dict(name=NAME,model=MODEL,reasoning_effort=EFFORT,provider=client.provider,
                      phase=phase,task=task,start=stamp(),accepted=False,attempt=attempt,
                      input_sha256=digest([body,data,schema]),usage={},error="",**scope)
             rows.append(row)
             try:
-                result=client.ask(body,data,schema)
+                with (manager.advisor() if scope.get("isolated") else nullcontext(client)) as engine:
+                    check(engine.name == NAME and engine.provider == client.provider)
+                    result=engine.ask(body,data,schema)
+                    if client.provider == PROVIDER:
+                        receipt=deepcopy(engine.receipt)
                 if client.provider==PROVIDER:
-                    receipt=deepcopy(client.receipt)
+                    if scope.get("isolated"):
+                        check(receipt["thread_id"] not in {x["receipt"]["thread_id"] for x in rows[:-1]},
+                              "لم تُعزل جلسة المفاضلة أو النقد.")
+                    else:
+                        check(receipt["thread_id"] == client.session["thread_id"])
+                    check(receipt["turn_id"] not in {x["receipt"]["turn_id"] for x in rows[:-1]})
                     check(receipt and receipt["turn_id"] and receipt["status"]=="completed")
                     row.update(receipt=receipt,usage=receipt["usage"])
                 row.update(reply=result,answer_sha256=digest(result))
@@ -161,7 +173,7 @@ def run(manager,state,stamp,event):
 
     with manager.advisor() as client:
         check(client.name==NAME)
-        result=drive(context,ask)
+        result=v7.drive(context,ask)
     project(state,context,result,started,stamp())
     with manager.lock:
         if current():
@@ -172,6 +184,8 @@ def run(manager,state,stamp,event):
 def replay(info):
     """Prove continuity, complete per-board critique, patch application and a clean last round."""
     trace=info["creative"]
+    modern = trace["version"] == 7
+    rules = RULES7 if modern else RULES
     rows=iter(info["inference"])
     def ask(phase,task,prompt,data,schema,validate,**scope):
         for attempt in range(2):
@@ -179,7 +193,7 @@ def replay(info):
             check(row and row["phase"]==phase and row["attempt"]==attempt
                   and row["task"] == task
                   and all(row[k]==v for k,v in scope.items())
-                  and row["input_sha256"]==digest([prompt+RULES,data,schema])
+                  and row["input_sha256"]==digest([prompt+rules,data,schema])
                   and row["answer_sha256"]==digest(row["reply"]),"سجل طلبات الإخراج غير مطابق.")
             try:
                 validate_answer(schema,row["reply"])
@@ -194,7 +208,7 @@ def replay(info):
     check(len(info["inference"]) <= trace["context"]["brief"]["max_local_calls"]
           and [p["text"] for p in info["reading"]["parts"]] == trace["context"]["parts"],
           "سقف الطلبات أو النص لا يطابق المحضر.")
-    result=drive(trace["context"],ask)
+    result=(v7.drive if modern else drive)(trace["context"],ask)
     check(next(rows,None) is None and digest(result)==digest(trace["result"]),
           "تغيّر سجل المفاضلة أو النقد أو التحسين.")
     return result

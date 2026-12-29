@@ -26,7 +26,7 @@ def layer(line, actor, display, presentation, timed=False):
     cursor = 0
     for j, c in enumerate(display, 1):
         text = c["text"]
-        start = line["text"].find(text, cursor)
+        start = c.get("source_start", line["text"].find(text, cursor))
         if start >= 0:
             cursor = start + len(text)
         zone = "أسفل" if separate else "أعلى"
@@ -43,6 +43,7 @@ def layer(line, actor, display, presentation, timed=False):
                 "board": line["id"],
                 "text": text,
                 "order": j,
+                **{k:c[k] for k in ("caption","bold","break_before") if k in c},
                 "mode": style,
                 "shape": shape,
                 "region": area,

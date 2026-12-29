@@ -15,44 +15,114 @@ function previewMarkup(edit) {
  <details class="wMore"><summary>مطابقة توقيت اللوحات مع تسجيل محلي</summary>
  <label>اختر تسجيلًا للمعاينة. يبقى الصوت في المتصفح.<input type="file" id="wav5" accept="audio/*"></label>
  <audio controls id="audio5" hidden></audio><canvas width="960" height="92" id="wave5" hidden></canvas>
- <p id="measurement5"></p>${
+ <p id="measurement5"></p><p id="audioMatch7"></p><button type="button" id="snap7" hidden>اقتراح فواصل قرب السكتات</button>${
    edit
      ? `<p>الحدود بين اللوحات بالمللي ثانية. لا يتغير مجموع مدة الخطة. راجع الفواصل على التسجيل ثم احفظها. تُحفظ الأرقام فقط.</p>
  <div id="marks5" class="wGrid"></div><div class="buttons5"><button id="reset5">استعادة الحدود</button><button id="save5" class="main">حفظ توقيت جديد</button></div>`
      : ""
  }</details>`;
 }
-function textLayer5(ctx, value, box, base, ink = "#132f32") {
-  const [x, y, w, h] = box;
+function textLayer5(ctx, value, box, base, ink = "#132f32", style) {
   if (!value) return true;
+  const [x,y,w,h] = box;
+  const special = !!style?.caption, bold = style?.bold || "";
+  const mark = bold ? value.indexOf(bold) : -1;
+  const hard = style?.break_before ? value.indexOf(" " + style.break_before) + 1 : -1;
   ctx.save();
   ctx.direction = "rtl";
   ctx.textBaseline = "middle";
-  ctx.textAlign = "center";
+  ctx.textAlign = "right";
   ctx.fillStyle = ink;
-  let lines = [],
-    sz = base;
-  for (; sz >= 16; sz -= 2) {
-    ctx.font = "bold " + sz + "px Story, sans-serif";
-    lines = [];
-    for (const word of value.split(/\s+/)) {
-      const test = lines.length ? lines.at(-1) + " " + word : word;
-      if (lines.length && ctx.measureText(test).width <= w) lines[lines.length - 1] = test;
-      else lines.push(word);
+  // Keep joined Arabic words intact. Split only at the selected phrase boundaries.
+  function layout(begin, stop, size) {
+    const edges = [begin,...[mark,mark+bold.length].filter(i=>i>begin && i<stop),stop];
+    const pieces = [];
+    let width = 0;
+    for (let j=1; j<edges.length; j++) {
+      const pos=edges[j-1], text=value.slice(pos,edges[j]);
+      ctx.font = (!special || (pos>=mark && pos<mark+bold.length) ? "700 " : "400 ") + size + "px Story, sans-serif";
+      const advance = ctx.measureText(text).width;
+      pieces.push({text, font:ctx.font, advance});
+      width += advance;
     }
-    if (lines.every((t) => ctx.measureText(t).width <= w) && lines.length * sz * 1.65 <= h) break;
+    return {width,pieces};
   }
-  const ok = sz >= 16;
-  if (ok)
-    lines.forEach((v, j) => ctx.fillText(v, x + w / 2, y + h / 2 + (j - (lines.length - 1) / 2) * sz * 1.65));
+  let lines, size=base;
+  for (;size>=16;size--) {
+    lines=[];
+    let start=0, end=0;
+    for (const match of value.matchAll(/\S+/gu)) {
+      const j=match.index, next=j+match[0].length;
+      if (end>start && (j===hard || (hard<0 && layout(start,next,size).width>w))) {
+        lines.push(layout(start,end,size));
+        start=j;
+      }
+      end=next;
+    }
+    lines.push(layout(start,end,size));
+    if (lines.every(l=>l.width<=w) && lines.length*size*1.55<=h && lines.length<=(style?.max_lines||8)) break;
+  }
+  const ok=size>=16;
+  if (ok) lines.forEach((line,j)=>{
+    let right=x+(w+line.width)/2;
+    for (const part of line.pieces) {
+      ctx.font=part.font;
+      ctx.fillText(part.text,right,y+h/2+(j-(lines.length-1)/2)*size*1.55);
+      right-=part.advance;
+    }
+  });
   else {
-    ctx.font = "bold 19px Story";
-    ctx.fillText("راجع طول العبارة في البطاقة", x + w / 2, y + h / 2, w);
+    ctx.font="bold 18px Story";
+    ctx.textAlign="center";
+    ctx.fillText("راجع طول العبارة في البطاقة",x+w/2,y+h/2,w);
   }
   ctx.restore();
   return ok;
 }
+
+function quietRanges7(samples, rate) {
+  const width=Math.max(1,Math.round(rate/50)), levels=[];
+  let peak=0;
+  for(let j=0;j<samples.length;j+=width) {
+    let power=0;
+    const end=Math.min(samples.length,j+width);
+    for(let k=j;k<end;k++) power+=samples[k]**2;
+    levels.push(Math.sqrt(power/(end-j)));
+    peak=Math.max(peak,levels.at(-1));
+  }
+  if(peak<0.001) return [];
+  let start=null;
+  const pauses=[];
+  for(let j=0;j<=levels.length;j++) {
+    if(levels[j]<peak*.045) start ??= j;
+    else if(start!==null) {
+      const from=Math.round(start*width*1000/rate);
+      const to=Math.round(Math.min(samples.length,j*width)*1000/rate);
+      if(to-from>=160) pauses.push({from,to});
+      start=null;
+    }
+  }
+  return pauses;
+}
+
+function audioMatch7(rounds, duration, ranges) {
+  // Compare the same recording against both full schedules. Never rescale to force agreement.
+  const quiet=ranges.reduce((n,p)=>n+p.to-p.from,0);
+  return rounds.filter(r=>r.metrics).map(r=>{
+    const m=r.metrics;
+    let overlap=0;
+    for(const p of m.pauses) for(const q of ranges)
+      overlap+=Math.max(0,Math.min(p.end,q.to)-Math.max(p.start,q.from));
+    return {round:r.pass_number,delta:duration-m.ms,miss:m.pause_ms+quiet-2*overlap};
+  });
+}
 function paint5(canvas, card, cast, cut, caption, mode, fraction, cue, palette) {
+  const issues=[];
+  const layer=(key,...args)=>{
+    const ok=textLayer5(...args);
+    if(!ok) issues.push(key);
+    return ok;
+  };
   const g = canvas.getContext("2d"),
     [tone, amber, ivory] = palette || ["#123e40", "#e8a753", "#fffaf0"];
   const rect = (x, y, w, h, fill, r = 0) => {
@@ -97,15 +167,15 @@ function paint5(canvas, card, cast, cut, caption, mode, fraction, cue, palette) 
   if (mode === "letters" || mode === "sound") {
     rect(0, -offset, 960, canvas.height, tone);
     const heading = mode === "letters" ? "طبقة النص" : card.delivery;
-    textLayer5(g, heading, [50, 30, 860, 80], 34, amber);
-    canvas.dataset.fit = textLayer5(
+    layer("العنوان",g, heading, [50, 30, 860, 80], 34, amber);
+    canvas.dataset.fit = layer("النص",
       g,
       mode === "sound" ? card.text || "وقفة" : caption,
       [60, 120, 840, 285],
       52,
-      ivory,
+      ivory, mode === "letters" ? cue : undefined,
     );
-    textLayer5(g, mode === "sound" ? card.effect : card.entry, [40, 430, 880, 60], 25, ivory);
+    layer("المؤثر أو الدخول",g, mode === "sound" ? card.effect : card.entry, [40, 430, 880, 60], 25, ivory);
   } else {
     rect(0, 360, 960, 180 + offset, "#e3d4b5");
     // The stage shows framing, never infers unmentioned people or the reveal.
@@ -140,7 +210,7 @@ function paint5(canvas, card, cast, cut, caption, mode, fraction, cue, palette) 
           tone,
           4,
         );
-    textLayer5(g, card.focus, [-w + 14, -h + 3, 2 * w - 28, 2 * h - 6], 29);
+    layer("الفعل البصري",g, card.focus, [-w + 14, -h + 3, 2 * w - 28, 2 * h - 6], 29);
     g.restore();
     if (cast.shown) {
       g.save();
@@ -299,16 +369,16 @@ function paint5(canvas, card, cast, cut, caption, mode, fraction, cue, palette) 
       }
       if (shape === "مفتوحة") rect(x - 4, y + h / 3, w + 8, h / 3, ivory);
       const mx = radius > 45 ? 58 : 24;
-      canvas.dataset.fit = textLayer5(
+      canvas.dataset.fit = layer("النص",
         g,
         caption,
         [x + mx, y + 6, w - 2 * mx, h - 12],
         tall ? 48 : cue?.size || 37,
-        wide ? ivory : tone,
+        wide ? ivory : tone, cue,
       );
     }
     rect(0, 486 + offset, 960, 54, tone);
-    textLayer5(
+    layer("الحجم والزاوية",
       g,
       card.size + "  ·  " + card.angle + "  ·  " + card.relation,
       [23, 486 + offset, 914, 50],
@@ -317,6 +387,8 @@ function paint5(canvas, card, cast, cut, caption, mode, fraction, cue, palette) 
     );
   }
   g.restore();
+  canvas.dataset.layerErrors=issues.join("، ");
+  canvas.dataset.layersFit=String(issues.length===0);
   rect(0, canvas.height - 6, Math.max(0, 960 * fraction), 6, amber);
 }
 function saveVtt5(captions) {
@@ -385,10 +457,13 @@ function mountPreview(s) {
     // Only paint the active instant. The full director notes remain in the review card.
     const segment = beat ? "اللحظة " + num(moments.indexOf(beat)+1) + " من " + num(moments.length) : "";
     const complete = !beat || beat === moments.at(-1);
+    const event = cut.subshots?.[moments?.indexOf(beat)];
+    const effectNow = event && event.fx_ms!=null && at>=event.fx_ms;
     const visible = beat ? {
       ...c, focus:beat.visual, text:beat.text, relation:segment, angle:complete ? c.angle : c.id,
       delivery:complete ? c.delivery : (beat.text ? "صوت الحكواتي" : "بلا نطق"),
-      effect:complete ? c.effect : "", role:complete ? c.role : c.size,
+      effect:event ? (effectNow ? c.effect : "") : complete ? c.effect : "",
+      role:complete ? c.role : (event?.size||c.size), size:event?.size||c.size,
     } : c;
     $("role5").textContent = visible.role + " · " + visible.relation;
     $("action5").textContent = beat?.visual || c.action;
@@ -404,10 +479,11 @@ function mountPreview(s) {
       cut,
       cue?.text || "",
       $("layer5").value,
-      (at - c.clock[0]) / c.duration,
+      event ? Math.max(0,(at-event.motion_ms)/(event.until-event.motion_ms)) : (at - c.clock[0]) / c.duration,
       cue,
       d.bible.preview_palette || d.bible.palette,
     );
+    if (plane.dataset.layerErrors) $("performance5").textContent += " · راجع مساحة " + plane.dataset.layerErrors;
     if (plane.dataset.fit === "false") $("caption5").textContent += " · تجاوز السطر حدود الرسم";
   }
   function pause() {
@@ -500,6 +576,8 @@ function mountPreview(s) {
     player.hidden = true;
     player.load();
     $("wave5").hidden = true;
+    $("snap7").hidden=true;
+    $("measurement5").textContent=$("audioMatch7").textContent="";
     const f = $("wav5").files[0];
     if (!f) return;
     let ac;
@@ -535,6 +613,26 @@ function mountPreview(s) {
         peak = Math.max(peak, top);
         g.fillRect(i, 46 - 44 * top, 1, Math.max(1, 88 * top));
       }
+      const ranges=quietRanges7(samples,data.sampleRate);
+      const match=audioMatch7(s.info.creative?.result.rounds||[],duration,ranges);
+      if(match.length && peak) {
+        $("audioMatch7").textContent="سكتات تقديرية من القناة الأولى، وليست محاذاة للكلمات. " +
+          match.map(r=>"الجولة "+num(r.round)+" · فرق المدة "+num(r.delta)+" مللي ثانية · اختلاف مناطق السكوت "+num(r.miss)+" مللي ثانية").join(" / ");
+        if($("marks5") && ranges.length && Math.abs(duration-end)<500) {
+          $("snap7").hidden=false;
+          $("snap7").onclick=()=>{
+            const inputs=[...document.querySelectorAll(".mark5")];
+            inputs.forEach((el,j)=>{
+              const mark=boards[j+1].clock[0], lo=Number(inputs[j-1]?.value||0)+300;
+              const hi=Number(inputs[j+1]?.value||end)-300;
+              const nearest=ranges.map(r=>Math.round((r.from+r.to)/2))
+                .filter(x=>x>=lo && x<=hi && Math.abs(mark-x)<=350)
+                .sort((a,b)=>Math.abs(a-mark)-Math.abs(b-mark))[0];
+              if(nearest!=null) el.value=nearest;
+            });
+          };
+        }
+      }
       const db = (x) => (x ? (20 * Math.log10(x)).toFixed(1) : "−∞");
       $("measurement5").textContent =
         "مدة الصوت " +
@@ -554,8 +652,10 @@ function mountPreview(s) {
       if (ac) await ac.close();
     }
   };
+  const clearCompare = d.revision===7 && typeof compareDrawings7==="function" ? compareDrawings7(s.info.creative.result,plane.closest(".preview5").parentElement) : ()=>{};
   disposePreview = () => {
     alive = false;
+    clearCompare();
     pause();
     if (url) URL.revokeObjectURL(url);
     player.removeAttribute("src");

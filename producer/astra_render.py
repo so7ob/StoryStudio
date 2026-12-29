@@ -81,6 +81,8 @@ def materialize(s,result):
         times=moments[c["id"]]=[]
         for m in x["moments"]:
             times.append({"from":now,"to":now+m["ms"],"text":m["words"],"visual":m["visual"]})
+            if "caption" in m:
+                times[-1].update({key:value for key,value in m.items() if key not in ("ms","words","visual")})
             now+=m["ms"]
     return cards,marks,moments
 
@@ -91,6 +93,10 @@ def samples(i,d):
     pivot=d["reveal"] or (len(rows)+1)//2
     picks=sorted(list(dict.fromkeys(k for k in (1,pivot-1,pivot,pivot+1,len(rows),*range(1,len(rows)+1))
                                      if 1<=k<=len(rows)))[:count])
+    if d["revision"] == 7:
+        risks = [j for r in i["creative"]["result"]["rounds"] for j in r["required"]]
+        picks = sorted({1, len(rows), *range(1, len(rows)+1)} if len(rows)<=8 else
+                       {j for j in (1, pivot-1, pivot, pivot+1, len(rows), *risks) if 1<=j<=len(rows)})
     result=[]
     for k in picks:
         c=rows[k-1]
@@ -142,7 +148,8 @@ def project(s,ctx,result,started,finished):
     h=alternatives(ctx,read,choice)
     alt=next((x for x in h["finalists"] if x!=h["selected"]),None)
     idx=choice["reveal"]
-    creative=i["creative"]=dict(version=6,context=ctx,result=result)
+    rev=ctx.get("revision", 6)
+    creative=i["creative"]=dict(version=rev,context=ctx,result=result)
     cards,cast,moments=materialize(s,result)
     r=i["reading"]
     r.update(engine="astra",name=read["title"],why=read["understanding"],reason=choice["reason"],
@@ -158,7 +165,7 @@ def project(s,ctx,result,started,finished):
     for key in ("trigger","lenses","moods","rhythm","frame_note","alternatives"):
         r.pop(key,None)
     i.update(astra={k:read[k] for k in ("title","understanding","motif","caution")},
-             planning_revision=6,question=read["question"],angle=dict(name=h["selected"]["name"],rule=choice["reason"],origin="astra"),
+             planning_revision=rev,question=read["question"],angle=dict(name=h["selected"]["name"],rule=choice["reason"],origin="astra"),
              host_spec=dict(appearance=b["presentation"]["host"],identity=read["identity"],
                             gesture_count=sum(map(len,MOTIONS.values())),safe_area="افصل النص عن اليد والفعل."))
     i["astra"]["scope"]="قراءة وبدائل ومفاضلة ولوحات ولحظات أداء ونقد وتحسين"
@@ -172,7 +179,7 @@ def project(s,ctx,result,started,finished):
     totals=Counter()
     for row in rows:
         totals.update(row["usage"])
-    d=i["director"]=dict(revision=6,boards=cards,cast=cast,moments=moments,concepts=h,edits=[],music=False,
+    d=i["director"]=dict(revision=rev,boards=cards,cast=cast,moments=moments,concepts=h,edits=[],music=False,
         selected_name=read["title"],ordered=True,expected=len(cards),reveal=idx,time_feasible=True,
         authority=authority_report(s),arcs=arcs(r,cards),critique=[],consult=[],issues={"ambiguity":{}},
         axes=[dict(axis=k,value=v,basis="قراءة Astra") for k,v in zip(AXES,read["dimensions"],strict=True)],
@@ -218,6 +225,8 @@ def inspect_creative(s,d):
         ("text","سلامة طبقة النص",not t["issues"]),
         ("silence","الموسيقى معطّلة",not t["music"] and not any(x["music"] for x in t["audio"])),
     ]
+    if trace["version"] == 7:
+        checks.append(("screen", "تطابق العرض والقطع والمؤثر مع اللحظات", tracks(s,d)==t))
     d["checks"]=[dict(key=k,title=msg,ok=ok)for k,msg,ok in checks]
     ok=all(row["ok"] for row in d["checks"])
     d.update(status="REVIEW" if ok else "NEEDS_FIX",
@@ -236,6 +245,12 @@ def edited(s,d):
         for m,width in zip(beats,allocate(c["duration"],weights)):
             if width<1:
                 raise ValueError("المدة قصيرة.")
+            if "motion_at" in m:
+                if width < 100:
+                    raise ValueError("اللحظة أقصر من 100 مللي ثانية.")
+                for key in ("motion_at", "fx_at"):
+                    if m[key] >= 0:
+                        m[key]=min(width-1,round(width*m[key]/(m["to"]-m["from"])))
             m.update({"from":start,"to":start+width})
             start+=width
         mark.update(onset_ms=c["clock"][0],release_ms=c["clock"][1])

@@ -17,8 +17,9 @@ def verify(plan):
     info = plan["info"]
     rows = info.get("inference", [])
     cards = info.get("director", {}).get("boards", [])
-    v6=info.get("planning_revision")==6
-    check(v6 or not (info.get("creative") or info.get("director", {}).get("revision") == 6),
+    revision=info.get("planning_revision")
+    v6=revision in (6,7)
+    check(v6 or not (info.get("creative") or info.get("director", {}).get("revision") in (6,7)),
           "إصدار الخطة لا يطابق سجل الإخراج.")
     if v6:
         from .astra_story import replay
@@ -26,7 +27,7 @@ def verify(plan):
         from copy import deepcopy
         replay(info)
         d=info["director"]
-        check(d["revision"]==6 and d["status"]=="REVIEW"
+        check(d["revision"]==info["creative"]["version"]==revision and d["status"]=="REVIEW"
               and inspect_creative(plan,deepcopy(d))["status"]=="REVIEW"
               and {k:v for k,v in plan["brief"].items() if k not in ("measurement","reference_link")}
                   == info["creative"]["context"]["brief"],
@@ -46,22 +47,32 @@ def verify(plan):
               and r.get("thread_id") and r.get("turn_id") and r.get("status") == "completed"
               and r.get("rerouted") is False and row.get("input_sha256") and row.get("answer_sha256"),
               "لا يوجد إثبات تشغيل متطابق من جلسة Codex لهذه الخطة.")
+        isolated = revision == 7 and row["phase"] in ("jury", "counter", "critic")
+        if not j:
+            primary = r["thread_id"]
+        check(bool(row.get("isolated")) == isolated and
+              (r["thread_id"] not in threads if isolated else r["thread_id"] == primary),
+              "فشل التحقق من عزل جلسات التحكيم والنقد.")
         threads.add(r["thread_id"])
         turns.add(r["turn_id"])
-        if j and (not v6 or (row["phase"]=="direct" and row["accepted"])):
+        if j and (not v6 or (row["phase"]=="direct" and row["accepted"]
+                            and (revision != 7 or row["generation"] ==
+                                 info["creative"]["result"]["rounds"][-1]["generation"]))):
             seen.extend(row["panels"])
         evidence.append({
             "phase": row.get("phase"), "accepted": row["accepted"],
-            "task": row["task"], "turn_id": r["turn_id"], "status": r["status"],
+            "task": row["task"], "thread_id": r["thread_id"], "turn_id": r["turn_id"], "status": r["status"],
             "usage": r.get("usage") or None, "answer_sha256": row["answer_sha256"],
         })
-    check(len(threads) == 1 and len(turns) == len(rows) and seen == [c["id"] for c in cards],
+    check(len(turns) == len(rows) and seen == [c["id"] for c in cards],
           "اختلاف في معرّفات الجلسات أو تغطية اللوحات.")
     return dict(
         model=MODEL, reasoning_effort=EFFORT, provider=PROVIDER, rerouted=False,
-        thread_id=threads.pop(), plan_id=plan["id"], plan_version=plan["version"],
+        thread_id=primary, thread_count=len(threads), revision=revision, plan_id=plan["id"], plan_version=plan["version"],
         updated=plan["updated"], board_count=len(cards), board_review=info["director"]["status"],
         calls=evidence,
+        **(dict(rhythm=[x["metrics"] for x in info["creative"]["result"]["rounds"]],
+                strategies=[x["strategy"] for x in info["creative"]["result"]["rounds"]]) if revision==7 else {}),
     )
 
 
@@ -111,9 +122,11 @@ def trilogy(work):
         proof = verify(saved)
         check(not any(saved[k] for k in ("approved", "plan_approved", "exported", "handoff"))
               and not any(step["dispatched"] for step in saved["steps"])
-              and proof["thread_id"] not in {r["thread_id"] for r in reports.values()}
-              and [r["phase"] for r in proof["calls"] if r["accepted"]][:2] == ["discover", "compare"]
-              and {"direct", "critic", "refine"} <= {r["phase"] for r in proof["calls"] if r["accepted"]},
+              and proof["revision"] == 7
+              and all(not {c[k] for c in proof["calls"]} & {c[k] for r in reports.values() for c in r["calls"]}
+                      for k in ("thread_id", "turn_id"))
+              and [r["phase"] for r in proof["calls"] if r["accepted"]][:4] == ["discover", "jury", "counter", "compare"]
+              and {"refine", "rebuild"} & {r["phase"] for r in proof["calls"] if r["accepted"]},
               "لم يثبت استقلال الجلسات أو اكتمال دورة الإخراج ومراجعة المالك.")
         reports[key] = dict(proof, path=str(m.path(plan["id"])), title=saved["info"]["astra"]["title"])
     report = dict(result="PASS_TRILOGY", directory=str(root), stories=reports)

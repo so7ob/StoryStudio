@@ -359,7 +359,7 @@ class ReferenceManager:
                         },
                     )
                     reset_review(s, previous, "timing" if retime else "board")
-                    if changed.get("revision")==6:
+                    if changed.get("revision") in (6, 7):
                         from .astra_render import sync_views, inspect_creative
                         sync_views(s,changed)
                         inspect_creative(s,changed)

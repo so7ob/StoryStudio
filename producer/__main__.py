@@ -12,7 +12,7 @@ from pathlib import Path
 from ziydia_live.core import ROOT, Access, Failure
 
 from .boards import FIELDS
-from .trilogy import gallery
+from .trilogy import gallery, gallery7
 from .concepts import RECIPES
 from .controls import inspect_draft, options
 from .direction import GESTURES
@@ -61,6 +61,7 @@ TRIALS.append(
 OPTIONS = {
     "trials": TRIALS,
     "delegated_examples": gallery(),
+    "v7_examples": gallery7(),
     "astra_examples": json.loads((SAMPLES / "astra.json").read_text(encoding="utf8")),
     **options(),
     "knowledge": catalog(),

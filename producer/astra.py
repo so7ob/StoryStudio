@@ -263,7 +263,7 @@ class Astra:
         self._account()
         check(tid in self.messages, "لم تصل إجابة تحمل معرّف الطلب نفسه.")
         value = json.loads(self.messages.pop(tid))
-        validate_answer(schema, value)
+        # The workflow validates after recording the receipt, including on repair.
         turn = self.completed.pop(tid)
         self.receipt = {
             **self.session, "turn_id": tid, "status": turn["status"],

@@ -145,10 +145,11 @@ function briefDetail(c) {
 
 function addSavedBoards() {
   const sel = $("savedChoice");
-  const entries = [...(opts.delegated_examples || []), ...opts.astra_examples];
+  const entries = [...(opts.v7_examples||[]), ...(opts.delegated_examples || []), ...opts.astra_examples];
   sel.innerHTML = entries.map((s, i) => '<option value="' + i + '">' + txt(s.name) + '</option>').join("");
   const showExample = () => {
     const s = entries[Number(sel.value)];
+    showStudy7(s);
     $("savedBoards").innerHTML =
       (s.audit ? '<div class="v6panel"><b>تجربة A01 بالتفويض · نسخة محفوظة</b><p>'+txt(s.audit.choice)+'</p><p>'+txt(s.audit.changes)+'</p></div>' : "") +
       "<h3>" + txt(s.title) + "</h3><p>" + txt(s.understanding) + "</p>" +
@@ -156,6 +157,7 @@ function addSavedBoards() {
       s.boards.map((b) => '<details class="group"><summary>' + txt(b.id + " · " + (b.text || "وقفة بصرية")) +
         "</summary><p><strong>" + txt(b.size) + "</strong>　" + txt(b.action) +
         "</p><p>الأداء　" + txt(b.delivery) + "</p>" + (b.moments ? momentList6(b,b.moments) +
+        (b.placement?"<p>المسودة · "+txt(b.before)+"</p><p>معنى الرسم · "+txt(b.silent_read)+"</p><p>التموضع · "+txt(b.placement)+"</p>":"") +
         "<p>النقد الأول · " + txt(b.criticism) + "</p>" +
         (b.change ? "<p>التحسين · " + txt(b.change) + "</p>" : "") +
         "<p>إعادة الفحص · " + txt(b.checked) + "</p>" : "") + "</details>").join("");
@@ -171,7 +173,7 @@ function renderAstraEvidence(s) {
     if (!r) return "<p>" + txt(x.task) + " · لم يُسجّل تأكيد من جلسة Codex لهذا الطلب.</p>";
     const tokens = Number.isInteger(r.usage?.totalTokens) ? " · " + num(r.usage.totalTokens) + " رمزًا" : "";
     return "<p><b>" + txt(x.task) + "</b> · <bdi>" + txt([r.model, r.reasoning_effort, r.status].join(" · ")) +
-      "</bdi>" + tokens + "<br>معرّف الطلب　<bdi>" + txt(r.turn_id) + "</bdi></p>";
+      "</bdi>" + tokens + "<br>الجلسة　<bdi>" + txt(r.thread_id) + "</bdi><br>معرّف الطلب　<bdi>" + txt(r.turn_id) + "</bdi></p>";
   }).join("");
   const id = rows[0]?.receipt?.thread_id;
   return card("سجل النموذج لهذه النسخة", (id ? "<p>جلسة Codex　<bdi>" + txt(id) + "</bdi></p>" : "") + details);
