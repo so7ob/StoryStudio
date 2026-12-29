@@ -74,8 +74,8 @@ function preview() {
     supervised: "تعتمد الطلب أولًا، ثم تراجع الخطة.",
   }[field("mode").value];
   $("engine").textContent = data.model
-    ? "نموذج محلي للخيال أو لاختيار التكوين · " + data.model
-    : "تخطيط بالقواعد المحلية دون اتصال أو رسوم";
+    ? "النموذج المطلوب عند بدء قصة خيالية · " + data.model
+    : "التخطيط متوقف لحين توفر Astra";
 }
 function editor(s, imported = false) {
   show("editor");
@@ -170,7 +170,7 @@ function renderPlan(s, readonly = false) {
   const active = !readonly && !running && !paused;
   const actions = [];
   if (paused && !readonly) actions.push(button("resume", "استئناف", true));
-  if (active && !legacy && s.status === "WAITING_USER")
+  if (active && (intake || opts.reference_mode) && !legacy && s.status === "WAITING_USER")
     if (
       !s.reviews?.some((v) => v.decision === "amend") &&
       !(b.idea && ["NEEDS_FIX", "NEEDS_MATERIAL"].includes(info.director?.status))
@@ -211,7 +211,7 @@ function renderPlan(s, readonly = false) {
           : s.status === "WAITING_USER"
             ? intake
               ? "راجع موضوع القصة والجمهور قبل البدء في إعداد الخطة."
-              : "تحقّق من التقديرات والتوجيهات قبل تجهيز التكليف التالي."
+              : "راجع التوجيهات واحفظ ملاحظاتك. التسليم إلى الوكيل الثاني متوقف."
             : s.events.filter((ev) => ev.actor === "A01").at(-1).text;
   let html =
     '<div class="banner"><div class="eyebrow"><bdi>A01</bdi> / النسخة ' +
@@ -236,7 +236,7 @@ function renderPlan(s, readonly = false) {
       e.words != null ? num(e.words) : "بعد النص",
     ) +
     stat(e.fixed_panels ? "اللوحات المطلوبة" : "تقدير اللوحات", e.panels ? num(e.panels) : "حسب المشاهد") +
-    stat("الإنفاق الخارجي", "معطّل") +
+    stat("حساب المعالجة", "ChatGPT") +
     "</div>";
   html +=
     '<div class="layout"><div class="stack"><section class="card"><h2>' +
@@ -247,7 +247,8 @@ function renderPlan(s, readonly = false) {
     '<div class="actions">' +
     actions.join("") +
     "</div></section>";
-  html += readingCard(s, active && !legacy);
+  if (info.director) html += readingCard(s, active && !legacy);
+  if (info.inference?.length) html += renderAstraEvidence(s);
   if (info.director)
     html +=
       '</div><aside class="stack briefside">' +
@@ -559,6 +560,7 @@ async function init() {
     addSections();
     initWorkbench();
     addStoryLab();
+    addSavedBoards();
     $("elephant").onclick = () => example("أصحاب الفيل", "quran");
     $("garden").onclick = () => example("أصحاب الجنة في سورة القلم", "quran");
     $("well").onclick = () =>

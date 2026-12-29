@@ -8,7 +8,7 @@ from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from producer.manager import Manager, plan_digest
+from producer.manager import ReferenceManager as Manager, plan_digest
 from producer.mastery import GROUPS
 
 

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from producer.boards import FIELDS, apply_shots, inspect, shot_request
 from producer.intent import trajectory
-from producer.manager import Conflict, Manager, plan_digest
+from producer.manager import Conflict, ReferenceManager as Manager, plan_digest
 from producer.mandate import register
 from producer.mastery import BLOCKERS, GROUPS, WEIGHTS, assessment, evaluate_batch
 from producer.reading_model import accepted, request_for

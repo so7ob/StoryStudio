@@ -6,15 +6,16 @@ const defaults5 = {
   rhythm_mode: "adaptive",
   hosting: "adaptive",
   conflict_policy: "quality",
-  model_policy: "auto",
+  model_policy: "require",
   motion_level: 3,
-  max_local_calls: 4,
+  max_local_calls: 12,
   voice_note: "",
   protected: "",
   location_note: "",
 };
 function initWorkbench() {
   const k = opts.studio5;
+  if (opts.reference_mode) defaults5.model_policy = "auto";
   const select = (name, text, options = k[name]) =>
     `<label>${text}<select name="${name}">${choices(options)}</select></label>`;
   $("workControls").innerHTML = `<summary>خيارات المخرج · النص والحرية والإيقاع</summary>
@@ -30,7 +31,7 @@ function initWorkbench() {
  <label>المكان واستمراريته<input name="location_note" maxlength="150"></label><label>ملحوظة أداء الحكواتي<input name="voice_note" maxlength="180"></label>
  <label>مقدار الحركة من ٠ إلى ٧<input type="number" min="0" max="7" name="motion_level"></label>
  ${select("model_policy", "مصدر المعالجة")}
- <label>سقف الاستدعاءات المحلية<input type="number" name="max_local_calls" min="1" max="24"></label></div>
+ <label>سقف طلبات Astra<input type="number" name="max_local_calls" min="1" max="49"></label></div>
  <label class="incheck"><input type="checkbox" name="learn_patterns">استخدم تكرار المناهج في خططي المشاركة لتقليل التشابه وساهم بإحصاءات هذه القصة.</label>
  <details class="group"><summary>المحميّات وصلاحيات المعالجة · ٢٤ عنصرًا</summary>
  <p>تبقى الوقائع محمية في كل الحالات. يتطلب تغيير قيمة محمية موافقة صريحة عند الحفظ. يطلب وضع الاستشارة مراجعة المالك على النسخة الحالية.</p>
@@ -137,7 +138,7 @@ function studio5Card(s, active) {
    .map((v) => duo("من بطاقة الهوية", v))
    .join("")}</div></details>
  <details class="wMore"><summary>محضر التنفيذ والمقارنة والذاكرة</summary>
- <p>${i.inference.length ? num(i.inference.length) + " من سقف " + num(s.brief.max_local_calls) + " استدعاءات محلية" : "استُخدمت القواعد وحدها لهذه النسخة."}</p>
+ <p>${i.inference.length ? num(i.inference.length) + " من سقف " + num(s.brief.max_local_calls) + " طلبات Astra" : "لم تصِل قراءة من Astra بعد."}</p>
  ${i.inference.map((x) => `<p>${txt(x.name + " · " + x.task + " · " + (x.accepted ? "قُبل" : "رُفض") + " · " + x.start + " ← " + x.finish)}</p>`).join("")}
  ${d.comparison ? `<h4>الاختلاف عن القواعد وحدها</h4><div class="wGrid">${d.comparison.rows.map((x) => duo("القواعد", x.rules) + duo("المقترح", x.selected)).join("")}</div><p>تغيّر حجم الكادر في ${num(d.comparison.size_changes.length)} لوحة.</p>` : ""}
  ${m ? `<p>شاركت ${num(m.total)} خطة سابقة. اكتملت ${num(m.periods.length)} مجموعات من عشر خطط.</p>${active ? '<button type="button" id="forgetPatterns">استبعد السجل والقصة الحالية من الإحصاءات اللاحقة</button>' : ""}` : "<p>المشاركة في إحصاءات المعالجات متوقفة.</p>"}

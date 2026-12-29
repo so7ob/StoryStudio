@@ -1,4 +1,4 @@
-"""python -m producer  —  loopback only, no network service dependencies."""
+"""python -m producer  —  loopback UI, only ChatGPT Astra for creative inference."""
 
 import argparse
 import json
@@ -34,7 +34,7 @@ MIME = {
 }
 SAMPLES = WEB.with_name("samples")
 TRIALS = [
-    [f"studio-{j}", {**b, "model_policy": "compare", "hosting": "reference"}]
+    [f"studio-{j}", {**b, "model_policy": "require", "hosting": "reference"}]
     for j, b in enumerate(
         json.loads((SAMPLES / "eight.json").read_text(encoding="utf8")), 1
     )
@@ -58,11 +58,13 @@ TRIALS.append(
 )
 OPTIONS = {
     "trials": TRIALS,
+    "astra_examples": json.loads((SAMPLES / "astra.json").read_text(encoding="utf8")),
     **options(),
     "knowledge": catalog(),
     "gestures": GESTURES,
     "studio5": {
         **catalog5(),
+        "model_policy": {"require": "Astra 6.3 Max فقط"},
         "recipes": [x[0] for x in RECIPES],
         "gestures": MOTIONS,
         "reference": REFERENCE,
@@ -158,6 +160,11 @@ class Handler(BaseHTTPRequestHandler):
                 mime="text/html; charset=utf-8",
             )
         if self.path == "/api/options":
+            if mgr.reference_mode:
+                # Programmatic regression harness only. The normal server is always strict.
+                return self.send({**OPTIONS, "reference_mode": True, "studio5": {
+                    **OPTIONS["studio5"], "model_policy": catalog5()["model_policy"],
+                }})
             return self.send(OPTIONS)
         if self.path == "/api/state":
             return self.send(mgr.snapshot())
@@ -198,29 +205,23 @@ def main():
     parser = argparse.ArgumentParser(description="StoryStudio A01")
     parser.add_argument("--port", type=int, default=8769)
     parser.add_argument("--no-open", action="store_true")
-    parser.add_argument(
-        "--model", type=Path, help="Local Qwen Instruct GGUF (optional)"
-    )
-    parser.add_argument(
-        "--shots-model", type=Path, help="Optional local GGUF for framing, with --model"
-    )
+    checks = parser.add_mutually_exclusive_group()
+    checks.add_argument("--check-astra", dest="check", action="store_const", const="preflight",
+                        help="Check model and session only. No story sent.")
+    checks.add_argument("--check-astra-live", dest="check", action="store_const", const="live",
+                        help="Run a short A01 story using ChatGPT. Consumes account usage.")
+    checks.add_argument("--verify-astra-last", dest="check", action="store_const", const="saved",
+                        help="Check the most recently saved A01 plan without sending any text.")
     args = parser.parse_args()
-    if args.shots_model and not args.model:
-        parser.error("--shots-model requires --model")
+    if args.check:
+        from .astra_verify import diagnostic
+        return diagnostic(args.check, ROOT / "work")
     if not 0 <= args.port <= 65535:
         parser.error("Invalid port")
     root = ROOT / "work"
     try:
         with Access(root / "producer").lock():
-            advisor = None
-            if args.model:
-                from .local import LocalAdvisor
-
-                advisor = LocalAdvisor(args.model.resolve(strict=True))
-            camera = advisor
-            if args.shots_model and not args.shots_model.samefile(args.model):
-                camera = LocalAdvisor(args.shots_model.resolve(strict=True))
-            with server(Manager(root, advisor, camera), args.port) as httpd:
+            with server(Manager(root), args.port) as httpd:
                 url = f"http://127.0.0.1:{httpd.server_port}/"
                 print(f"StoryStudio A01 | {url}   (Ctrl+C to exit)", flush=True)
                 if not args.no_open:

@@ -868,3 +868,5 @@ details,
     padding-inline: 15px;
   }
 }
+
+#plan bdi, #savedBoards summary { overflow-wrap: anywhere; }

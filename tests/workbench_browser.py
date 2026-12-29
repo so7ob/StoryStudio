@@ -13,7 +13,7 @@ from playwright.sync_api import expect, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from producer.__main__ import server
-from producer.manager import Manager
+from producer.manager import ReferenceManager as Manager
 
 
 def signal(ms):

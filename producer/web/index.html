@@ -29,7 +29,7 @@
           ><button id="history">الخطط المحفوظة <b id="count">٠</b></button>
           <button id="mandate">قرارات الوكيل</button>
         </nav>
-        <span class="local"><i></i> محلي على جهازك</span>
+        <span class="local"><i></i> A01 · Astra فقط</span>
       </div>
     </header>
     <main class="wrap">
@@ -160,8 +160,8 @@
               >
               <label
                 >قراءة الفكرة الخيالية<select name="fiction_reader">
-                  <option value="auto">محليًا مع النموذج إن توفر</option>
-                  <option value="rules">قواعد محلية فقط</option>
+                  <option value="auto">Astra 6.3 Max</option>
+
                 </select></label
               >
             </div>
@@ -174,12 +174,11 @@
               ></textarea>
             </label>
             <small
-              >تتقدّم هذه التحديدات على التخمين. لا يُعامل محتوى ديني كخبر ثابت. يحلل النموذج مقاطع الخيال
-              والهدف فقط عند تفعيله، ولا يتلقى ملف المسودة أو الملاحظات.</small
+              >تتقدّم هذه التحديدات على التخمين. لا يُعامل محتوى ديني كخبر ثابت. تُرسل القصة الخيالية كاملة وقيود الإخراج والملاحظات إلى Astra عبر حساب ChatGPT عند التشغيل. لا تُدخل أسرارًا.</small
             >
           </details>
           <div id="format"></div>
-          <div class="row end">
+          <p class="hint">عند بدء معالجة خيالية، يرسل الاستوديو النص والقيود إلى Astra 6.3 Max عبر حساب ChatGPT. يمكنك استعراض الأمثلة المحفوظة دون اتصال.</p><div class="row end">
             <div>
               <p id="policy"></p>
               <small id="engine"></small>
@@ -190,6 +189,12 @@
             </div>
           </div>
         </form>
+        <details class="card demo" id="archiveExamples">
+          <summary>معالجات Astra المحفوظة · ٤ قصص / ٩٧ لوحة</summary>
+          <p>هذه أمثلة مسجّلة للمراجعة. فتحها لا يتصل بالنموذج ولا يثبت تشغيلًا جديدًا.</p>
+          <label>اختر القصة<select id="savedChoice"></select></label>
+          <div id="savedBoards"></div>
+        </details>
         <details class="card demo" id="caseList">
           <summary>مختبر القصص · جرّب ٢٧ طلبًا مختلفًا</summary>
           <p>

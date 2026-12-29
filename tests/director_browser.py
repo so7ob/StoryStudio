@@ -10,7 +10,7 @@ from playwright.sync_api import expect, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from producer.__main__ import server
-from producer.manager import Manager
+from producer.manager import ReferenceManager as Manager
 
 
 def exercise(page, manager, url, screen):
@@ -98,12 +98,7 @@ def exercise(page, manager, url, screen):
 
 def run():
     with tempfile.TemporaryDirectory() as td, sync_playwright() as pw:
-        model = os.getenv("STORY_TEST_MODEL")
-        if model:
-            from producer.local import LocalAdvisor
-
-            model = LocalAdvisor(model)
-        m = Manager(td, model)
+        m = Manager(td)
         with server(m) as httpd:
             threading.Thread(target=httpd.serve_forever, daemon=True).start()
             url = f"http://127.0.0.1:{httpd.server_port}/"

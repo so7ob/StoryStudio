@@ -97,8 +97,8 @@ function addSections() {
     '</div><p id="hint"></p></details>' +
     '<details class="group" id="look"><summary>الأسلوب والصوت والفقاعات</summary><div class="grid">' +
     selectField("framing", "اختيار المعالجة البصرية", {
-      rules: "قواعد مدير الإنتاج",
-      local: "نموذج محلي إن توفر · إعدادات العرض فقط",
+      rules: "المعالجة الكاملة عبر Astra",
+
     }) +
     Object.entries(opts.presentation)
       .map(([key, values]) =>
@@ -413,8 +413,8 @@ function planDetail(i, quality) {
         "</strong><p>" +
         txt(i.angle.rule) +
         "</p><small>" +
-        (i.angle.origin === "local_model"
-          ? "اختارها النموذج المحلي من إعدادات العرض فقط"
+        (i.angle.origin === "astra"
+          ? "اختارها Astra"
           : "اختارتها قواعد مدير الإنتاج") +
         '</small><details class="group"><summary>اختبارات المشاهدة المطلوبة</summary><ol>' +
         quality.visual_tests.map((t) => "<li>" + txt(t) + "</li>").join("") +
@@ -534,7 +534,7 @@ function contextCard(s, active) {
       tracks +
         "<p>" +
         i.outputs.map(txt).join("، ") +
-        "</p><small>سقف الإنفاق الخارجي صفر. الحد الأعلى لجولات التصحيح " +
+        "</p><small>الاتصال عبر حساب ChatGPT. الحد الأعلى لجولات التصحيح " +
         num(i.workload.iterations_max) +
         ".</small>",
     )

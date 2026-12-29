@@ -1,10 +1,11 @@
 [Unit]
-Description=StoryStudio A01 local production planner
+Description=StoryStudio A01 - Astra 6.3 Max
 
 [Service]
 Type=exec
 WorkingDirectory=%h/StoryStudio
-ExecStart=/bin/sh ./start-producer.sh
+Environment="PATH=%h/.local/bin:%h/bin:/usr/local/bin:/usr/bin:/bin"
+ExecStart=/bin/sh ./Start-Astra.sh
 UMask=0077
 NoNewPrivileges=yes
 Restart=on-failure

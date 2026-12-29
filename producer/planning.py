@@ -709,7 +709,14 @@ def inspect_plan(s):
             "D14",
             "حظر الإنفاق غير المفوّض",
             not s["cost"]["paid_allowed"]
-            and not s["cost"]["cloud_allowed"]
+            and (
+                not s["cost"]["cloud_allowed"]
+                or (
+                    s["cost"].get("provider") == "codex-chatgpt"
+                    and s["cost"].get("model") == "gpt-6.3-astra"
+                    and s["cost"].get("effort") == "max"
+                )
+            )
             and s["cost"]["spent"] == 0,
         ),
         (

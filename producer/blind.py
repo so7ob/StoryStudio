@@ -10,7 +10,7 @@ from pathlib import Path
 
 from ziydia_live.core import fingerprint
 
-from .manager import Manager, plan_digest
+from .manager import Manager, ReferenceManager, plan_digest
 from .mastery import BLOCKERS, GROUPS, WEIGHTS, evaluate_batch, note
 from .reading import fold
 
@@ -44,7 +44,7 @@ def prepare(cases, out, advisor=None, development=False):
     ledger = {}
     seen = set()
     with tempfile.TemporaryDirectory() as tmp:
-        m = Manager(tmp, advisor)
+        m = (ReferenceManager if development else Manager)(tmp, advisor)
         for item in todo:
             g = item["group"]
             b = {**item["brief"], "mode": "joint", "learn_patterns": False}
@@ -63,7 +63,11 @@ def prepare(cases, out, advisor=None, development=False):
             while s["status"] == "RUNNING" and time.monotonic() < deadline:
                 time.sleep(0.25)
                 s = m.snapshot()["current"]
-            if (
+            if s["status"] == "HELD" and s["info"]["route"] in ("ziydia", "documentary"):
+                # A factual hold must not start a model or produce any creative material.
+                if s["info"].get("inference") or s.get("handoff"):
+                    raise ValueError("تعارض في تعليق مادة التوثيق.")
+            elif (
                 s["status"] not in ("WAITING_USER", "WAITING_INPUT")
                 or s["status"] == "WAITING_USER"
                 and plan_digest(s) != s.get("digest")
@@ -77,7 +81,7 @@ def prepare(cases, out, advisor=None, development=False):
             if d.get("status") == "NEEDS_FIX":
                 raise ValueError("معالجة تحتاج تصحيحًا قبل اختبار القبول. " + b["topic"])
             cards = d.get("boards", [])
-            state = d.get("status") or s["status"]
+            state = d.get("status") or ("WAITING_EVIDENCE" if s["status"] == "HELD" else s["status"])
             case = secrets.token_hex(10)
             visible = {
                 k: v
@@ -232,18 +236,16 @@ def main():
     start.add_argument("input", type=Path)
     start.add_argument("folder", type=Path)
     start.add_argument("--development", action="store_true")
-    start.add_argument("--model", type=Path)
+    start.add_argument("--live-astra", action="store_true", help="Use your ChatGPT account for the eligible cases")
     check = cmd.add_parser("audit")
     check.add_argument("folder", type=Path)
     check.add_argument("submission", type=Path)
     args = ap.parse_args()
     try:
         if args.action == "prepare":
+            if args.live_astra == args.development:
+                ap.error("اختر --development للاختبار البرمجي أو --live-astra لمعالجة الحالات عبر ChatGPT.")
             advisor = None
-            if args.model:
-                from .local import LocalAdvisor
-
-                advisor = LocalAdvisor(args.model)
             result = prepare(read(args.input), args.folder, advisor, args.development)
         else:
             result = audit(args.folder, read(args.submission))

@@ -13,7 +13,7 @@ from playwright.sync_api import expect, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from producer.__main__ import server
-from producer.manager import Manager
+from producer.manager import ReferenceManager as Manager
 
 
 def rehearsal(page, url):
@@ -220,10 +220,6 @@ def exercise(page, url):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as root, sync_playwright() as pw:
         advisor = None
-        if os.getenv("STORY_TEST_MODEL"):
-            from producer.local import LocalAdvisor
-
-            advisor = LocalAdvisor(os.environ["STORY_TEST_MODEL"])
         with server(Manager(root, advisor)) as httpd:
             threading.Thread(target=httpd.serve_forever, daemon=True).start()
             browser = pw.chromium.launch(executable_path=os.getenv("STORY_TEST_CHROME"))

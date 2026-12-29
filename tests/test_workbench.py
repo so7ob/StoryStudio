@@ -12,7 +12,7 @@ from producer.blind import audit, prepare, read
 from producer.boards import shot_request
 from producer.concepts import COUNTS, RECIPES
 from producer.controls import classify
-from producer.manager import Conflict, Manager, plan_digest
+from producer.manager import Conflict, ReferenceManager as Manager, plan_digest
 from producer.mastery import WEIGHTS
 from producer.performance import MOTIONS
 from producer.permissions import ASPECTS, AUTHORITIES, LEVELS, POLICIES, RHYTHMS

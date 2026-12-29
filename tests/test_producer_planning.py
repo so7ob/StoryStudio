@@ -13,7 +13,7 @@ from zipfile import ZipFile
 from producer.controls import MENU, OUTPUTS, PANELS, TIMING, inspect_draft
 from producer.direction import GESTURES
 from producer.knowledge import SCOPES, SECTIONS
-from producer.manager import Conflict, Manager, plan_digest
+from producer.manager import Conflict, ReferenceManager as Manager, plan_digest
 from producer.planning import inspect_plan
 from producer.spec import brief
 from ziydia_live.core import write

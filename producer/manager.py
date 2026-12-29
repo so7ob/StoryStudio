@@ -121,7 +121,10 @@ def plan_ready(s):
     event(s, "جُهّز التكليف. لم يُستدعَ الوكيل التالي بعد.")
 
 
-class Manager:
+class ReferenceManager:
+    """Historical V5 planning and test harness. Production entry points use Manager below."""
+
+    reference_mode = True
     def __init__(self, root, advisor=None, camera=None):
         self.root = Path(root)
         self.root.mkdir(exist_ok=True, parents=True)
@@ -239,7 +242,7 @@ class Manager:
                     "تم تعديل الخطة على القرص. أعد فتح الاستوديو قبل المتابعة."
                 )
             if s["status"] == "RUNNING":
-                raise Conflict("انتظر اكتمال التخطيط المحلي.")
+                raise Conflict("انتظر اكتمال التخطيط.")
             if action == "pause" and s["status"] in (
                 "WAITING_USER",
                 "WAITING_AGENT",
@@ -415,6 +418,8 @@ class Manager:
                     s["steps"][0]["status"] = "ACCEPTED"
                     event(s, "اعتمدتَ موجز الطلب.", "owner")
                     return self.plan(s)
+                if not self.reference_mode:
+                    raise Conflict("هذه نسخة مراجعة الوكيل الأول. التسليم للوكيل التالي متوقف.")
                 if (
                     any(c["status"] != "PASS" for c in inspect_plan(s))
                     or s["info"]["route"] == "clarify"
@@ -490,6 +495,10 @@ class Manager:
                 "reviewer": "A11",
             },
         }
+        if not self.reference_mode:
+            from .astra import MODEL, EFFORT
+            s["engine"] = "في انتظار القراءة"
+            s["cost"].update(cloud_allowed=True, provider="codex-chatgpt", model=MODEL, effort=EFFORT)
         info["planning_revision"] = 3
         prepare(s)
         if b["learn_patterns"]:
@@ -734,10 +743,73 @@ class Manager:
         ):
             s["status"] = s["steps"][1]["status"] = "WAITING_USER"
             event(s, "الاعتماد معلّق حتى تُعالج ملاحظات اللوحات.")
-        elif s["brief"]["mode"] == "auto" and not gate(s):
+        elif self.reference_mode and s["brief"]["mode"] == "auto" and not gate(s):
             event(s, "اعتُمدت الخطة وفق النمط التلقائي.")
             plan_ready(s)
         else:
             s["status"] = s["steps"][1]["status"] = "WAITING_USER"
-            event(s, "بانتظار اعتمادك للخطة.")
+            event(s, "بانتظار اعتمادك للخطة." if self.reference_mode else "الخطة جاهزة للمراجعة مع المالك. لم يبدأ أي وكيل آخر.")
         self.save(s)
+
+
+class Manager(ReferenceManager):
+    """A01 production entry. No engine substitution when access or a batch fails."""
+
+    reference_mode = False
+
+    def __init__(self, root, advisor=None):
+        from .astra import Astra
+        super().__init__(root, advisor or Astra)
+
+    def command(self, data):
+        if isinstance(data, dict) and isinstance(data.get("brief"), dict):
+            data = deepcopy(data)
+            b = data["brief"]
+            b.update(model_policy="require", framing="rules", fiction_reader="auto")
+            b.setdefault("max_local_calls", 12)
+        return super().command(data)
+
+    def begin(self, b, old=None):
+        # Framing is assigned during the full Astra pass, not the old layout-only pass.
+        b.update(model_policy="require", framing="rules", fiction_reader="auto")
+        return super().begin(b, old)
+
+    def plan(self, s):
+        info = s["info"]
+        info["inference"] = []
+        if info["route"] != "fiction" or not info["reading"]["is_fiction"]:
+            s["status"] = s["steps"][1]["status"] = "HELD"
+            event(s, "تنتظر هذه المادة التوثيق. القصص الدينية تتطلب بحثًا حيًا في المكتبة الزيدية. لم تُرسل إلى النموذج.")
+        else:
+            s["engine"] = "في انتظار تأكيد Astra"
+            s["steps"][1]["status"] = s["status"] = "RUNNING"
+            event(s, "أتحقق من جلسة Astra 6.3 ودرجة max قبل إرسال القصة.")
+        self.save(s)
+        if s["status"] == "RUNNING":
+            threading.Thread(target=self.suggest, args=(deepcopy(s),), daemon=True).start()
+        return self.snapshot()
+
+    def suggest(self, s):
+        from .astra import Blocked, NAME
+        from .astra_story import run
+
+        try:
+            s["engine"] = NAME
+            run(self, s, stamp, event)
+        except Exception as exc:
+            # Save a recoverable hold, without persisting an incomplete storyboard.
+            with self.lock:
+                q = deepcopy(self.current)
+                if (
+                    not q or q["id"] != s["id"] or q["version"] != s["version"]
+                    or q["status"] != "RUNNING"
+                ):
+                    return
+                q["info"]["inference"] = s["info"].get("inference", [])
+                q["engine"] = "توقفت المعالجة"
+                q["status"] = q["steps"][1]["status"] = "HELD"
+                reason = str(exc) if isinstance(exc, Blocked) else (
+                    "تعذر إتمام طلب Astra أو تدقيقه. " + type(exc).__name__
+                )
+                event(q, reason)
+                self.save(q)

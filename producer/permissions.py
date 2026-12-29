@@ -146,7 +146,7 @@ def configure_direction(data, field, choice, number):
         hosting=choice("hosting", HOSTING, "adaptive"),
         model_policy=choice("model_policy", BUDGETS, "auto"),
         motion_level=number("motion_level", 3, 0, 7),
-        max_local_calls=number("max_local_calls", 4, 1, 24),
+        max_local_calls=number("max_local_calls", 4, 1, 49),
     )
     return extra
 

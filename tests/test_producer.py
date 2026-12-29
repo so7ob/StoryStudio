@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import Mock
 
 from producer.__main__ import server
-from producer.manager import Conflict, Manager, plan_digest
+from producer.manager import Conflict, ReferenceManager as Manager, plan_digest
 from producer.quality import WEIGHTS, pilot_check
 from producer.spec import (
     AGENTS,

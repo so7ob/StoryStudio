@@ -73,7 +73,8 @@ function directorCard(s, active) {
   const model = d.model_pass;
   if (d.boards.length) {
     body += `<div class="dintro"><b>${txt(r.feeling.join(" ثم "))}</b><small>${txt(r.feeling_origin)} · ${txt(choices.chosen.name)}</small>
-  <p>${txt(model?.accepted ? "اختار " + model.name + " أحجام اللقطات من قائمة محدودة. حدّدت القواعد توجيهات الرسم." : model ? "تعذّر قبول الكادرات من النموذج، فبقيت اختيارات القواعد." : "اختارت القواعد المحلية الكادرات.")}</p>
+  ${ s.info.astra ? `<p>كتب Astra 6.3 Max توجيهات الأفعال والأداء لكل لوحة. يُضبط التوقيت وتطابق النص برمجيًا.</p>
+  <div class="group"><b>كيف قرأها Astra؟</b><p>${txt(r.why)}</p><b>رابط الصورة</b><p>${txt(s.info.astra.motif)}</p><b>نقطة للمراجعة</b><p>${txt(s.info.astra.caution)}</p></div>` : '<p>خطة سابقة أو برمجية. راجع سجلها لمعرفة طريقة إعدادها.</p>'}
   <small>المقاطع المرقّمة من موجزك. سؤال الافتتاح مقترح. الأوقات للقراءة وليست قياس تسجيل.</small>
   ${model ? `<details><summary>سجل اختيار الكادرات</summary><div dir="ltr">${txt(model.started)} — ${txt(model.finished)}<br>${txt(JSON.stringify(model.choices))}<br>${txt(JSON.stringify(model.usage))}</div></details>` : ""}
   </div>

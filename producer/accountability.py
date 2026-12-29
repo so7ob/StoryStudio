@@ -202,10 +202,10 @@ def audit(s):
     )
     required = b["model_policy"] == "require"
     add(
-        required and i["reading"]["engine"] != "local_model",
+        required and i["reading"]["engine"] not in ("local_model", "astra"),
         "النموذج",
         "النموذج الذي اشترطه المالك لم يُتمّ القراءة.",
-        "شغّل نموذجًا محليًا متوافقًا أو غيّر سياسة الاختيار.",
+        "تحقق من جلسة Astra 6.3 Max ثم أعد التخطيط.",
     )
     add(
         required and d["model_pass"] and not d["model_pass"]["accepted"],
@@ -244,7 +244,7 @@ def edit_timing(s, payload):
 
 
 def compare_rules(s):
-    """Recompute from clean inputs to avoid leaking Qwen choices into the second path."""
+    """Recompute from clean inputs to avoid leaking prior choices into the second path."""
     from .planning import prepare
     from .spec import intake, schedule
 

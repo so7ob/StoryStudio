@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from producer.manager import Manager, plan_digest
+from producer.manager import ReferenceManager as Manager, plan_digest
 
 
 def save(path, content):
@@ -19,15 +19,10 @@ def save(path, content):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--model", type=Path)
+    p.add_argument("--live-astra", action="store_true")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--only", type=int, nargs="+")
     args = p.parse_args()
-    advisor = None
-    if args.model:
-        from producer.local import LocalAdvisor
-
-        advisor = LocalAdvisor(args.model)
     args.out.mkdir(exist_ok=True, parents=True)
     cases = json.loads(
         Path(__file__)
@@ -39,7 +34,11 @@ def main():
     )
     results = []
     with tempfile.TemporaryDirectory() as temp:
-        manager = Manager(Path(temp), advisor)
+        if args.live_astra:
+            from producer.manager import Manager as LiveManager
+            manager = LiveManager(Path(temp))
+        else:
+            manager = Manager(Path(temp))
         for n, case in enumerate(cases, 1):
             if args.only and n not in args.only:
                 continue

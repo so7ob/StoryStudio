@@ -25,7 +25,7 @@ function addStoryLab() {
     $("title").textContent = "جرّب قراءة المدير";
     $("more").open = false;
     $("start").textContent = "اختبر المعالجة";
-    field("fiction_reader").value = data.model ? "auto" : "rules";
+    field("fiction_reader").value = "auto";
     field("idea").focus();
   };
 }
@@ -68,9 +68,9 @@ function readingCard(s, active) {
   body.push(
     '<details class="group"><summary>كيف قرأ المدير الطلب؟</summary><p>' +
       txt(
-        r.engine === "local_model"
-          ? "اقترح النموذج المحلي موضع التوتر ومركز النظر ضمن خيارات الموجز. يتحكم هدفك الصريح بمسار الشعور. صاغت القواعد التوجيهات."
-          : "تحليل محلي من مدخلات الطلب. لا يثبت معلومة من خارجها.",
+        r.engine === "astra"
+          ? "قرأ Astra النص وكتب المعالجة وتوجيهات اللوحات. يتحكم هدفك الصريح بمسار الشعور."
+          : "هذه بيانات تحضيرية فقط. لم تكتمل قراءة Astra.",
       ) +
       "</p>",
   );
@@ -141,4 +141,34 @@ function briefDetail(c) {
       .join("") +
     "</dl></details>"
   );
+}
+
+function addSavedBoards() {
+  const sel = $("savedChoice");
+  const entries = opts.astra_examples;
+  sel.innerHTML = entries.map((s, i) => '<option value="' + i + '">' + txt(s.name) + '</option>').join("");
+  const showExample = () => {
+    const s = entries[Number(sel.value)];
+    $("savedBoards").innerHTML =
+      "<h3>" + txt(s.title) + "</h3><p>" + txt(s.understanding) + "</p>" +
+      "<p><b>الرابط البصري　</b>" + txt(s.motif) + "</p><p><b>للمراجعة　</b>" + txt(s.caution) + "</p>" +
+      s.boards.map((b) => '<details class="group"><summary>' + txt(b.id + " · " + (b.text || "وقفة بصرية")) +
+        "</summary><p><strong>" + txt(b.size) + "</strong>　" + txt(b.action) +
+        "</p><p>الأداء　" + txt(b.delivery) + "</p></details>").join("");
+  };
+  sel.onchange = showExample;
+  showExample();
+}
+
+function renderAstraEvidence(s) {
+  const rows = s.info.inference;
+  const details = rows.map((x) => {
+    const r = x.receipt;
+    if (!r) return "<p>" + txt(x.task) + " · لم يُسجّل تأكيد من جلسة Codex لهذا الطلب.</p>";
+    const tokens = Number.isInteger(r.usage?.totalTokens) ? " · " + num(r.usage.totalTokens) + " رمزًا" : "";
+    return "<p><b>" + txt(x.task) + "</b> · <bdi>" + txt([r.model, r.reasoning_effort, r.status].join(" · ")) +
+      "</bdi>" + tokens + "<br>معرّف الطلب　<bdi>" + txt(r.turn_id) + "</bdi></p>";
+  }).join("");
+  const id = rows[0]?.receipt?.thread_id;
+  return card("سجل النموذج لهذه النسخة", (id ? "<p>جلسة Codex　<bdi>" + txt(id) + "</bdi></p>" : "") + details);
 }

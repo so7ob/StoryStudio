@@ -41,13 +41,6 @@ def request_for(b, r):
     candidates = {k: v for k, v in segments.items() if int(k) <= (r["pivot"] or 1)}
     moods = r["moods"]
     pair, _ = trajectory(b)
-    if len(segments) > 16:
-        # Bound the local context while keeping every *referenced* number unchanged.
-        head = list(segments)[:6]
-        tail = list(segments)[-6:]
-        keep = head + tail + [k for k, v in segments.items() if v == r["pressure"]][:1]
-        segments = {k: v for k, v in segments.items() if k in keep}
-        candidates = {k: v for k, v in candidates.items() if k in keep}
     return {
         "segments": segments,
         "goal": b["goal"],

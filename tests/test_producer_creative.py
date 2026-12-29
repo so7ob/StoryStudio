@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 from producer.creative import check_grounding
-from producer.manager import Conflict, Manager, plan_digest
+from producer.manager import Conflict, ReferenceManager as Manager, plan_digest
 from producer.planning import inspect_plan
 from producer.reading import fold
 from producer.reading_model import accepted, request_for

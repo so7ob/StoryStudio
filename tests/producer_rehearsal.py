@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from producer.manager import Manager, plan_digest
+from producer.manager import ReferenceManager as Manager, plan_digest
 from producer.planning import inspect_plan
 
 CASES = Path(__file__).resolve().parents[1] / "producer" / "rehearsals.json"
@@ -19,9 +19,7 @@ def run(out, model=None, with_order=False, door=False):
         out.mkdir(parents=True, exist_ok=False)
     advisor = None
     if model:
-        from producer.local import LocalAdvisor
-
-        advisor = LocalAdvisor(model)
+        raise ValueError("Use python3 -m producer --check-astra-live for live testing.")
     rows = []
     tests = json.loads(CASES.read_text(encoding="utf-8"))
     if door:
@@ -120,7 +118,6 @@ def run(out, model=None, with_order=False, door=False):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--model", type=Path)
     ap.add_argument(
         "--out", type=Path, help="New local directory for private verification logs"
     )
@@ -131,4 +128,4 @@ if __name__ == "__main__":
         "--door", action="store_true", help="Only the three same-title door stories"
     )
     args = ap.parse_args()
-    run(args.out, args.model, args.order, args.door)
+    run(args.out, None, args.order, args.door)
