@@ -339,6 +339,7 @@ class Browser:
         self.log.update(location=info, last_step="body_open")
         if self.show:
             print(info, passage, flush=True)
+        segment = ""
         if near:
             label = "التالي" if near == "next" else "السابقة"
             h = self.js(
@@ -380,3 +381,5 @@ class Browser:
         if name not in bio or len(normalized(bio.split(name, 1)[-1])) < 60:
             raise Failure("NO_BIO")
         self.log.update(author_url=author, last_step="author_open", displayed=self.show)
+        # Only the live reader sees the text. Never attach it to the persisted log.
+        return dict(passage=passage, neighbor=segment, card=card_text, author=name, bio=bio)

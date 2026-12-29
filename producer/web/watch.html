@@ -1,0 +1,20 @@
+<!doctype html><html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مشاهدة المسودة · استوديو الحكاية</title>
+<link rel="stylesheet" href="/crew.css"><script defer src="/player.js"></script></head>
+<body class="cinema"><main>
+<small>استوديو الحكاية　 /　معاينة إخراجية قيد المراجعة</small>
+<h1 id="filmTitle">تحميل المشاهد…</h1>
+<canvas id="screen" width="1920" height="1080" aria-label="اللوحة الحالية والنص العربي"></canvas>
+<input id="scrub" type="range" min="0" max="1" value="0" aria-label="مؤشر الزمن" dir="ltr">
+<div class="bar"><button id="play">تشغيل</button><button id="back">السابقة</button>
+<button id="forward">التالية</button><bdi id="time"></bdi><label><input type="checkbox" id="captions" checked> إظهار الفقاعات</label></div>
+<p id="cue" aria-live="polite"></p>
+<p id="description"></p>
+<details open><summary>التسجيل والمونتاج</summary>
+<p>المعاينة صامتة افتراضيًا. اختر تسجيلًا واحدًا للحكواتي أو مزيجًا جاهزًا بالتوقيت نفسه من جهازك. يبقى الملف في المتصفح. لا يُعدّل طول التسجيل.</p>
+<div class="bar"><input id="voice" type="file" accept="audio/*"><button id="record">تسجيل نسخة فيديو للمراجعة</button></div>
+<p id="notice" role="status"></p>
+<p>أثناء التسجيل أبقِ التبويب ظاهرًا حتى النهاية. يعتمد تنسيق الفيديو على دعم المتصفح. لا تتضمن النسخة مؤثرات إضافية آلية.</p></details>
+<details><summary>جدول الأداء والمشاهد</summary><div id="outline"></div></details>
+</main></body></html>

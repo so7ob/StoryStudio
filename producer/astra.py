@@ -139,7 +139,7 @@ class Astra:
                 model=MODEL, modelProvider="openai", ephemeral=True, cwd=self.temp.name,
                 approvalPolicy="never", sandbox="read-only",
                 config={"model_reasoning_effort": EFFORT},
-                developerInstructions=SYSTEM,
+                developerInstructions=getattr(self, "instructions", SYSTEM),
             ))
             identity(res, required=True)
             thread = res["thread"]

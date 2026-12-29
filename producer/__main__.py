@@ -143,7 +143,7 @@ class Handler(BaseHTTPRequestHandler):
             )
         if self.command == "POST":
             if (
-                self.path != "/api/command"
+                self.path not in ("/api/command", "/api/crew")
                 or self.headers.get("X-Studio") != self.server.token
                 or self.headers.get_content_type() != "application/json"
             ):
@@ -155,7 +155,24 @@ class Handler(BaseHTTPRequestHandler):
                 data = json.loads(self.rfile.read(n).decode("utf-8"))
             except (ValueError, RecursionError):
                 return self.send({"error": "طلب غير صالح."}, 400)
+            if self.path == "/api/crew":
+                if mgr.reference_mode:
+                    return self.send({}, 403)
+                return self.send(mgr.crew.command(data))
             return self.send(mgr.command(data))
+        if not mgr.reference_mode:
+            if self.path == "/api/crew":
+                return self.send(mgr.crew.view())
+            if self.path == "/api/crew/log":
+                return self.send(mgr.crew.view(full=True))
+            if self.path == "/watch":
+                return self.send((WEB/"watch.html").read_bytes(), mime="text/html; charset=utf-8")
+            if self.path == "/api/crew/draft":
+                from .crew.screen import offline
+                return self.send(offline(mgr.crew.view(full=True)), mime="application/octet-stream")
+            if self.path == "/api/crew/film":
+                from .crew.screen import film
+                return self.send(film(mgr.crew.view(full=True)))
         if self.path == "/":
             return self.send(
                 (WEB / "index.html")
@@ -222,6 +239,8 @@ def main():
                         help="Verify a trilogy on disk without sending any story.")
     checks.add_argument("--verify-astra-last", dest="check", action="store_const", const="saved",
                         help="Check the most recently saved A01 plan without sending any text.")
+    checks.add_argument("--open-astra-story", nargs=2, metavar=("RUN_ID","STORY"),
+                        help="Open a verified trial (sound/promise/clue) for the team without sending it.")
     args = parser.parse_args()
     run_id = None
     if args.resume_astra_trilogy is not None:
@@ -244,7 +263,16 @@ def main():
     root = ROOT / "work"
     try:
         with Access(root / "producer").lock():
-            with server(Manager(root), args.port) as httpd:
+            manager = Manager(root)
+            if args.open_astra_story:
+                from .astra import Blocked
+                from .crew.service import open_trial
+                try:
+                    open_trial(manager, *args.open_astra_story)
+                except (Blocked, KeyError, IndexError, TypeError) as exc:
+                    print(str(exc) if isinstance(exc, Blocked) else "ملف تجربة غير صالح.", file=sys.stderr)
+                    return 2
+            with server(manager, args.port) as httpd:
                 url = f"http://127.0.0.1:{httpd.server_port}/"
                 print(f"StoryStudio A01 | {url}   (Ctrl+C to exit)", flush=True)
                 if not args.no_open:

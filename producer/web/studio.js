@@ -198,7 +198,7 @@ function renderPlan(s, readonly = false) {
               : s.status === "WAITING_INPUT"
                 ? "تحديد نطاق القصة"
                 : s.status === "HELD"
-                  ? "توقّف التخطيط"
+                  ? info.route==="ziydia" ? "خطة A01 بانتظار التوثيق" : "توقّف التخطيط"
                   : "راجع خطة الإنتاج";
   const message = paused
     ? "استأنف الخطة لمتابعة العمل."
@@ -211,7 +211,7 @@ function renderPlan(s, readonly = false) {
           : s.status === "WAITING_USER"
             ? intake
               ? "راجع موضوع القصة والجمهور قبل البدء في إعداد الخطة."
-              : "راجع التوجيهات واحفظ ملاحظاتك. التسليم إلى الوكيل الثاني متوقف."
+              : "راجع التوجيهات واحفظ ملاحظاتك قبل تشغيل فريق القصة."
             : s.events.filter((ev) => ev.actor === "A01").at(-1).text;
   let html =
     '<div class="banner"><div class="eyebrow"><bdi>A01</bdi> / النسخة ' +
@@ -238,6 +238,8 @@ function renderPlan(s, readonly = false) {
     stat(e.fixed_panels ? "اللوحات المطلوبة" : "تقدير اللوحات", e.panels ? num(e.panels) : "حسب المشاهد") +
     stat("حساب المعالجة", "ChatGPT") +
     "</div>";
+  if (active && !opts.reference_mode && !legacy)
+    html += '<section class="card" id="crew" hidden></section>';
   html +=
     '<div class="layout"><div class="stack"><section class="card"><h2>' +
     txt(stateTitle) +
@@ -388,6 +390,7 @@ function renderPlan(s, readonly = false) {
     );
   $("plan").innerHTML = html + "</aside></div>";
   wire5(s);
+  if ($("crew")) mountCrew(s);
   if ($("toStoryboard")) $("toStoryboard").onclick = () => focusRow("director");
   if ($("scope"))
     $("scope").onchange = () => {

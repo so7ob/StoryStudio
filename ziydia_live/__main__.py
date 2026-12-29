@@ -164,7 +164,7 @@ def search(args, base=WORK, factory=Browser):
     return result
 
 
-def read(args, base=WORK, factory=Browser):
+def read(args, base=WORK, factory=Browser, *, capture=None):
     folder = case_dir(args.case, base)
     attempts = records(folder / "search.jsonl")
     result = next(
@@ -203,7 +203,9 @@ def read(args, base=WORK, factory=Browser):
     )
 
     def task(browser):
-        browser.read(url, args.near)
+        material = browser.read(url, args.near)
+        if capture is not None:
+            capture(material)
         browser.log.update(status="OPENED", read_status="OPENED")
 
     return run(folder, Access(base), row, task, args, factory)

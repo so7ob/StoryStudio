@@ -775,6 +775,8 @@ class Manager(ReferenceManager):
     def __init__(self, root, advisor=None):
         from .astra import Astra
         super().__init__(root, advisor or Astra)
+        from .crew.service import Crew
+        self.crew = Crew(self)
 
     def command(self, data):
         if isinstance(data, dict) and isinstance(data.get("brief"), dict):
@@ -782,7 +784,10 @@ class Manager(ReferenceManager):
             b = data["brief"]
             b.update(model_policy="require", framing="rules", fiction_reader="auto")
             b.setdefault("max_local_calls", 12)
-        return super().command(data)
+        with self.lock:
+            if self.crew.active:
+                raise Conflict("أوقف الفريق بعد المهمة الحالية قبل تعديل الخطة.")
+            return super().command(data)
 
     def begin(self, b, old=None):
         # Framing is assigned during the full Astra pass, not the old layout-only pass.
