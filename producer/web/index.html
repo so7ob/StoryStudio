@@ -7,6 +7,7 @@
     <title>مدير الإنتاج · استوديو الحكاية</title>
     <link rel="icon" href="/mark.svg" />
     <link rel="stylesheet" href="/studio.css" />
+    <script src="/reading.js" defer></script>
     <script src="/studio-plus.js" defer></script>
     <script src="/studio.js" defer></script>
   </head>
@@ -47,6 +48,15 @@
             maxlength="240"
             minlength="3"
           ></textarea>
+          <label class="synopsis"
+            >ماذا يحدث في القصة؟ <small>اختياري</small>
+            <textarea
+              name="idea"
+              maxlength="600"
+              rows="3"
+              placeholder="مثلاً، وعدت مريم أن تحفظ آخر رغيف، ثم عرض عليها تاجر ضعف ثمنه."
+            ></textarea>
+          </label>
           <div class="examples">
             <small>جرّب فكرة</small><button type="button" id="elephant">أصحاب الفيل</button
             ><button type="button" id="garden">أصحاب الجنة</button>
@@ -110,6 +120,41 @@
               ></textarea>
             </label>
           </details>
+          <details class="group" id="readingControls">
+            <summary>تفاصيل المعالجة واختيارات المدير</summary>
+            <div class="grid">
+              <label
+                >الشخصية المحورية<input name="lead" maxlength="60" placeholder="يستنتجها المدير إن أمكن"
+              /></label>
+              <label
+                >التفصيل المرئي في البداية<input name="motif" maxlength="60" placeholder="ماذا نرى أولاً؟"
+              /></label>
+              <label
+                >زاوية المعالجة<select name="perspective">
+                  <option value="primary">المعالجة الأولى</option>
+                  <option value="alternate">زاوية بديلة</option>
+                </select></label
+              >
+              <label
+                >قراءة الفكرة الخيالية<select name="fiction_reader">
+                  <option value="auto">محليًا مع النموذج إن توفر</option>
+                  <option value="rules">قواعد محلية فقط</option>
+                </select></label
+              >
+            </div>
+            <label
+              >ما الذي لا ينكشف إلا لاحقًا؟<textarea
+                name="turn"
+                maxlength="300"
+                rows="2"
+                placeholder="أضف التحوّل هنا إذا أردت فصله عن المقدمة."
+              ></textarea>
+            </label>
+            <small
+              >تتقدّم هذه التحديدات على التخمين. لا يُعامل محتوى ديني كخبر ثابت. يحلل النموذج مقاطع الخيال
+              والهدف فقط عند تفعيله، ولا يتلقى ملف المسودة أو الملاحظات.</small
+            >
+          </details>
           <div id="format"></div>
           <div class="row end">
             <div>
@@ -122,7 +167,18 @@
             </div>
           </div>
         </form>
-        <label class="importer"
+        <details class="card demo" id="caseList">
+          <summary>مختبر القصص · جرّب ١٨ طلبًا مختلفًا</summary>
+          <p>
+            جرّب «باب الدكان» بالفِكَر الثلاث وقارن النتائج. يملأ الاختيار طلبًا واحدًا مكان المدخلات الحالية
+            ويترك لك بدء التجربة.
+          </p>
+          <div class="caseForm">
+            <label>قصة التجربة<select id="caseChoice"></select></label>
+            <button id="useCase" class="main" type="button">استخدام المثال</button>
+          </div>
+        </details>
+        <label class="importer" id="importRow"
           >استيراد مدخلات خطة سابقة فقط <input type="file" id="import" accept=".json"
         /></label>
       </section>

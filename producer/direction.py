@@ -1,6 +1,9 @@
 """Direct the host, not historical characters. No scene describes an unverified event."""
 
 from .controls import MENU
+from .creative import direct_story
+from .factual import GUARDED
+from .treatments import METHODS
 
 # These are pose instructions, never motions attributed to a person in a source.
 GESTURES = {
@@ -131,7 +134,7 @@ def design_input(b):
     }
 
 
-def direct(s, selected=None):
+def direct(s, selected=None, interpretation=None):
     b, info = s["brief"], s["info"]
     opts = angle_keys(b)
     key = selected if selected in opts else opts[0]
@@ -200,99 +203,79 @@ def direct(s, selected=None):
         if n >= 25
         else [(1, "ask"), (max(2, reveal - 1), "wait"), (max(3, reveal), "reveal")]
     )
-    question = s["suggestion"]["question"] if s["suggestion"] else info["question"]
-    info["question"] = question
-    info["arc"][0]["purpose"] = question
-    intro = OPENINGS[p["opening"]]
-    if s["suggestion"]:
-        intro += " " + s["suggestion"]["visual"]
-    else:
-        intro += " استخدم عنوان «" + b["topic"] + "» نقطة بداية، دون رسم حدث غير محقق."
-    if p["host"] == "صوت دون ظهور":
-        intro = intro.replace("بجوار الحكواتي", "في الكادر")
-    factual = info["route"] != "fiction"
-    pivot = "اللفظ الذي أجازه المدقّق" if factual else "اللفظ الذي يجيب عن السؤال"
-    if key == "detail":
-        pivot += "، مع إظهار التفصيل في سياقه"
-    if key == "compare":
-        pivot += "، مع استعادة التكوين السابق لبيان الفارق"
-    beats = {
-        "ask": (
-            "افتتاح",
-            question,
-            intro,
-            "الجواب وأي تفصيل لم يُجز",
-            "هل تُفهم نبرة السؤال من التكوين؟",
-            "focus",
-        ),
-        "wait": (
-            "قبل الكشف",
-            "آخر وقفة قبل الجواب",
-            "احتفظ بالتكوين ولا تنقل التركيز إلى موضع الجواب بعد. "
-            + p["suspense"]
-            + ".",
-            "الجواب ولو بالتلميح في الخلفية",
-            "هل تبقى الإجابة مجهولة عند إخفاء اللوحة التالية؟",
-            "pause",
-        ),
-        "reveal": (
-            "الكشف",
-            pivot,
-            "غيّر نقطة التركيز عند اللفظ الدال. غيّر عنصرًا واحدًا كي يُقرأ الفرق عن اللوحة السابقة.",
-            "التفاصيل التي لم يحن ذكرها",
-            "هل يمكن تعيين الكلمة التي تستدعي هذا التغيير؟",
-            "reveal",
-        ),
-        "response": (
-            "أثر الكشف",
-            "فسحة للفهم بعد الجواب",
-            "احتفظ بمركز الدلالة وامنح المشاهد وقتًا للفهم دون إضافة حدث أو رد فعل منسوب إلى شخص في القصة.",
-            "تفسير الراوي حتى يُميّزه من الخبر",
-            "هل يختلف الأثر بوضوح عن الانتظار السابق؟",
-            "focus",
-        ),
-        "close": (
-            "الخاتمة",
-            p["ending"],
-            "استعد تكوين المدخل بما يناسب النهاية. افصل التأمل عن الخبر."
-            if factual
-            else "استعد تفصيل المدخل ليظهر أثر الاختيار.",
-            "نسبة رأي الراوي لشخصية في الحكاية",
-            "هل ترتبط الخاتمة بالسؤال الأول؟",
-            "focus",
-        ),
+    beats = direct_story(s, interpretation)
+    r = info["reading"]
+    technique = (METHODS if r["is_fiction"] else GUARDED)[r["method"]]
+    titles = {
+        "ask": "افتتاح",
+        "wait": "قبل الكشف",
+        "reveal": "الكشف",
+        "response": "أثر الكشف",
+        "close": "الخاتمة",
     }
-    if p["voice"] == "صامت":
-        beats["wait"] = (
-            "قبل الكشف",
-            "توقف قبل التحول",
-            "ثبّت التكوين لحظة دون أن تكشف الجواب.",
-            "المعلومة التالية",
-            "هل يفهم المشاهد أن اللحظة لم تنتهِ؟",
-            "pause",
-        )
-        beats["reveal"] = (
-            "الكشف",
-            "علامة بصرية مأذونة",
-            "غيّر مركز الانتباه تدريجيًا في لحظة التحول.",
-            "التفاصيل الزائدة",
-            "هل تُفهم العلامة بلا صوت؟",
-            "reveal",
-        )
+    names = {
+        "ask": "focus",
+        "wait": "pause",
+        "reveal": "reveal",
+        "response": "focus",
+        "close": "contrast",
+    }
+    silent = p["voice"] == "صامت"
+    empty = p["bubble"] == "بدون نص"
     cards = []
     for index, kind in picks:
         if index > n or cards and index <= cards[-1]["board"]:
             continue
-        title, meaning, drawing, hidden, test, method = beats[kind]
+        meaning, drawing, hidden, test, feeling = beats[kind]
+        if kind == "ask" and p["opening"] != "سؤال":
+            drawing = OPENINGS[p["opening"]] + " " + drawing
+        if kind == "wait":
+            drawing += " اختبر أسلوب «" + p["suspense"] + "»."
         visible = (
             p["host"] != "صوت دون ظهور"
             and (p["host"] != "مقدّم في البداية والنهاية" or kind in ("ask", "close"))
             and (p["host"] != "مقدّم عند الانتقالات" or kind in ("wait", "reveal"))
         )
         gesture = (
-            GESTURES[kind][1 if key == "compare" else 0] if visible else "خارج الكادر"
+            GESTURES[technique.gesture if kind == "ask" else kind][
+                1 if key == "compare" or r["variant"] == "alternate" else 0
+            ]
+            if visible
+            else "خارج الكادر"
         )
+        if kind == "ask" and visible and r["method"] == "sound":
+            gesture = GESTURES["attention"][1]
+        if visible and kind == "wait":
+            gesture = GESTURES[
+                {
+                    "hand": "tension",
+                    "gaze": "attention",
+                    "object": "wait",
+                    "space": "weigh",
+                }[r["lens_key"]]
+            ][2]
         phase, at = cells[index - 1]
+        pace = {
+            "ask": "مع أول إشارة",
+            "wait": "قبل اكتمال الحركة",
+            "reveal": "عند ظهور الفرق",
+            "response": "بعد الوقفة",
+            "close": "مع العودة إلى المدخل",
+        }[kind]
+        bubble = (
+            "دون كتابة"
+            if empty
+            else p["bubble"]
+            + " · "
+            + (
+                "لا تسبق لحظة الكشف"
+                if kind in ("wait", "reveal")
+                else "اترك مركز الانتباه ظاهرًا"
+            )
+        )
+        line = r["preview"] if kind == "ask" and not silent else ""
+        focus = r["prop"] or r["lead"] or r.get("subject") or r["lens"]
+
         until = cells[index][1] if index < n else e["seconds"]
         cards.append(
             {
@@ -300,19 +283,99 @@ def direct(s, selected=None):
                 "until": until,
                 "board": index,
                 "beat": phase,
-                "purpose": title,
+                "purpose": titles[kind],
+                "role": kind,
+                "focus": focus if kind in ("ask", "close") else r["lens"],
+                "feeling": feeling,
+                "line": line or None,
+                "bubble": bubble,
+                "cut": p["cut"] + " · " + pace,
+                "delivery": r["delivery"]
+                if kind in ("ask", "wait")
+                else ("إيقاع بصري" if silent else "اترك فسحة للفهم"),
+                "provenance": "owner_proposal" if r["is_fiction"] else "question_only",
                 "meaning": meaning,
                 "direction": drawing,
                 "gesture": gesture,
                 "withhold": hidden,
                 "test": test,
-                "method": method,
+                "method": names[kind],
                 "phrase": None,
                 "refs": [],
                 "status": "BRIEF_ONLY",
             }
         )
+    for panel in cards:
+        attach_brief(panel, s)
     info["sample"] = cards
     info["workload"]["sample"] = len(cards)
     s["steps"][10]["output"] = f"عينة من {len(cards)} لوحة وفق عدد اللوحات المتاح"
     s["steps"][11]["input"] = s["steps"][10]["output"]
+
+
+def attach_brief(card, s):
+    """Populate all 18 fields. Rehearsal cues must never look like approved lines or evidence."""
+    b = s["brief"]
+    info = s["info"]
+    p = b["presentation"]
+    r = info["reading"]
+    role = card["role"]
+    original = r["is_fiction"]
+    cue = (
+        {
+            "ask": r["premise"],
+            "wait": r["pressure"] or r["premise"],
+            "reveal": r["turn"],
+            "response": r["turn"],
+            "close": r["premise"],
+        }[role]
+        if original
+        else ""
+    )
+    card["excerpt"] = cue or None
+    card["excerpt_kind"] = "owner_input" if cue else "unavailable"
+    frame = {
+        "ask": "متوسطة",
+        "wait": "قريبة",
+        "reveal": "تفصيل",
+        "response": "متوسطة",
+        "close": "واسعة",
+    }[role]
+    if p["composition"] == "تفصيل مقرّب" and role == "ask":
+        frame = "تفصيل"
+    if role == "reveal" and r["lens"] == "المسافة":
+        frame = "واسعة"
+    person = r["lead"] or (
+        "شخصية الفكرة" if original else "لا تُحدَّد شخصية من الخبر قبل توثيقه"
+    )
+    # Output is a design brief for a future director. Keep provenance distinct.
+    card["sheet"] = {
+        "العبارة": card["line"],
+        "الدلالة": card["meaning"],
+        "الإحساس": card["feeling"],
+        "الفعل": card["direction"],
+        "الشخصيات": person,
+        "البيئة": "تُستمد من الموجز وحده" if original else "مساحة توضيح محايدة",
+        "التكوين": p["frame"]
+        + " · "
+        + ("مشهد دون راوٍ" if p["host"] == "صوت دون ظهور" else p["composition"]),
+        "الزاوية": r["lens"] if original else "مستوى عين المشاهد",
+        "حجم اللقطة": frame,
+        "الحكواتي": card["gesture"],
+        "الفقاعة": card["bubble"],
+        "الإضاءة": "احتفظ بضوء المشهد السابق داخل التتابع."
+        if role != "ask"
+        else "أوضح نقطة الانتباه دون تلميح للنهاية.",
+        "الحركة": p["motion"],
+        "الاستمرارية": card["cut"],
+        "المحجوب": card["withhold"],
+        "الإحالات": [],
+        "وصف الرسم": p["art"] + " · " + card["direction"],
+        "اختبار القبول": card["test"],
+    }
+    if card["line"]:
+        needed = round(
+            len(card["line"].split()) * 60 / info["estimates"]["words_per_minute"], 2
+        )
+        card["reading_seconds"] = needed
+        card["split_after_pause"] = needed > card["until"] - card["at"]

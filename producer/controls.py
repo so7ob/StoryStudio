@@ -233,7 +233,7 @@ def options():
 def classify(text):
     clean = normalized(text).translate(str.maketrans("أإآى", "اااي"))
     if re.search(
-        r"قران|سور[ةه] |اية قرانية|اصحاب (?:الجنة|الفيل|الكهف|الاخدود|السبت|الرس)|ذي القرنين|ذو القرنين|ايات من",
+        r"\b(?:[وفبكل]?ال|لل)?قران(?:ي[ةه]?)?\b|\b(?:[وفبكل]?(?:ال)?)سور[ةه] |اية قرانية|اصحاب (?:الجنة|الفيل|الكهف|الاخدود|السبت|الرس)|ذي القرنين|ذو القرنين|ايات من",
         clean,
     ):
         return "quran"
@@ -364,6 +364,11 @@ def configure(data, field, choice, number, audiences):
     return {
         "framing": choice("framing", ("rules", "local"), "rules"),
         "idea": field("idea", 600),
+        "lead": field("lead", 60),
+        "motif": field("motif", 60),
+        "turn": field("turn", 300),
+        "perspective": choice("perspective", ("primary", "alternate"), "primary"),
+        "fiction_reader": choice("fiction_reader", ("auto", "rules"), "auto"),
         "series": field("series", 100),
         "reference_link": ref,
         "audiences": multi("audiences", audiences, []),

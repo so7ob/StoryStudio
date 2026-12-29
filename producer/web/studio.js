@@ -79,6 +79,9 @@ function preview() {
 function editor(s, imported = false) {
   show("editor");
   editing = imported ? null : s;
+  $("caseList").hidden = Boolean(editing);
+  $("importRow").hidden = Boolean(editing);
+  $("caseList").open = false;
   form.reset();
   for (const el of form.querySelectorAll("details")) el.open = false;
   $("more").open = Boolean(s);
@@ -105,6 +108,7 @@ function editor(s, imported = false) {
 }
 function example(topic, cat) {
   field("topic").value = topic;
+  for (const k of ["idea", "turn", "lead", "motif"]) field(k).value = "";
   field("category").value = cat;
   field("extra").value = "";
   for (const el of form.querySelectorAll('[name="otherCategory"]')) el.checked = false;
@@ -160,7 +164,7 @@ function renderPlan(s, readonly = false) {
   const intake = s.steps[0].status === "WAITING_USER",
     running = s.status === "RUNNING";
   const paused = s.status === "PAUSED",
-    legacy = !info.planning_revision;
+    legacy = !(info.planning_revision >= 3);
   const active = !readonly && !running && !paused;
   const actions = [];
   if (paused && !readonly) actions.push(button("resume", "استئناف", true));
@@ -180,7 +184,7 @@ function renderPlan(s, readonly = false) {
       : readonly
         ? "للقراءة فقط"
         : running
-          ? "يقارن مدير الإنتاج خيارات الافتتاح"
+          ? "يقرأ مدير الإنتاج تفاصيل الطلب"
           : s.handoff
             ? "التكليف جاهز · " + opts.agents[s.handoff.to]
             : intake
@@ -234,7 +238,7 @@ function renderPlan(s, readonly = false) {
     '<div class="actions">' +
     actions.join("") +
     "</div></section>";
-  html += extras(s);
+  html += readingCard(s, active && !legacy) + extras(s);
   if (info.research) {
     const r = info.research;
     html += card(
@@ -453,7 +457,11 @@ $("plan").onclick = async (ev) => {
         board: Number($("board").value),
       });
     else if (a.startsWith("drop")) await command("disable_card", { card: a.slice(4) });
-    else if (a === "edit") editor(data.current);
+    else if (a === "correct") {
+      editor(data.current);
+      $("readingControls").open = true;
+      field("idea").focus();
+    } else if (a === "edit") editor(data.current);
     else if (a === "archive") $("confirm").showModal();
     else if (a === "back") data.current?.id === viewing.id ? home() : archive();
     else if (/^v\d+$/.test(a)) renderPlan(await request("plans/" + viewing.id + "/" + a.slice(1)), true);
@@ -517,6 +525,7 @@ async function init() {
         "</div></details>",
     );
     addSections();
+    addStoryLab();
     $("elephant").onclick = () => example("أصحاب الفيل", "quran");
     $("garden").onclick = () => example("أصحاب الجنة في سورة القلم", "quran");
     $("well").onclick = () =>

@@ -252,7 +252,18 @@ def scope(b):
     # Conservative routing hints. These never attest to a fact or authorize writing.
     text = normalized(
         " ".join(
-            b[k] for k in ("topic", "idea", "goal", "notes", "series", "terms_keep")
+            b[k]
+            for k in (
+                "topic",
+                "idea",
+                "goal",
+                "notes",
+                "series",
+                "terms_keep",
+                "turn",
+                "lead",
+                "motif",
+            )
         )
     )
     kinds = set(b["categories"])
@@ -290,10 +301,11 @@ ARC = (
 )
 
 
-def timing(seconds):
+def timing(seconds, weights=None):
     start = 0
     arc = []
-    for name, percent in ARC:
+    for ix, (name, original) in enumerate(ARC):
+        percent = weights[ix] if weights else original
         end = start + percent
         arc.append(
             {

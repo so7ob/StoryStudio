@@ -16,6 +16,67 @@ from producer.__main__ import server
 from producer.manager import Manager
 
 
+def rehearsal(page, url):
+    page.goto(url)
+    page.set_viewport_size({"width": 390, "height": 844})
+    for key in (
+        "sound",
+        "promise",
+        "clue",
+        "absence",
+        "road",
+        "comedy",
+        "memory",
+        "records",
+        "elephant",
+        "garden",
+        "juraij",
+        "mixed",
+        "ambiguous",
+        "return",
+        "shore",
+        "echo",
+        "ink",
+        "clock",
+    ):
+        page.locator("#caseList summary").click()
+        page.select_option("#caseChoice", key)
+        page.click("#useCase")
+        page.click("#start")
+        expect(page.locator("#plan")).to_be_visible()
+        if key == "ambiguous":
+            expect(page.locator("[data-action=approve]")).to_have_count(0)
+            page.click("[data-action=edit]")
+            page.fill(
+                "textarea[name=idea]",
+                "تنتظر منى رسالة من والدها. تأخر ساعي البريد. ثم رأت مظلّته في آخر الطريق.",
+            )
+            page.click("#start")
+            expect(page.locator("#plan")).to_be_visible()
+        expect(page.locator(".sceneHead")).to_be_visible()
+        expect(page.locator(".checks div")).to_have_count(16)
+        if key == "promise":
+            page.click(".rehearsal[open] .sheet summary")
+            expect(page.locator(".rehearsal[open] .sheet dt")).to_have_count(18)
+            page.click("#angles summary")
+            page.click("[data-action=reframe]")
+            expect(page.locator(".sceneHead")).to_contain_text("الزاوية البديلة")
+            page.click("[data-action=correct]")
+            page.fill("[name=lead]", "مريم الخبازة")
+            page.click("#start")
+            expect(
+                page.locator("#plan:not([hidden]) .readingGrid").first
+            ).to_contain_text("مريم الخبازة")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.click("[data-action=archive]")
+        page.locator('button[value="close"]').click()
+        expect(page.locator("#editor")).to_be_visible()
+    page.set_viewport_size({"width": 1366, "height": 900})
+    print(
+        "PASS mobile rehearsal on 18 inputs with reframe, correction, 18-field shot and clarification"
+    )
+
+
 def controls(page, url, advisor):
     page.goto(url)
     page.locator("#editor").wait_for()
@@ -179,6 +240,8 @@ if __name__ == "__main__":
                 ),
             )
             try:
+                if not advisor:
+                    rehearsal(page, url)
                 controls(page, url, advisor)
                 exercise(page, url)
                 if advisor:

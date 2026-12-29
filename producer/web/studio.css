@@ -788,3 +788,83 @@ details,
     flex-wrap: wrap;
   }
 }
+.synopsis {
+  margin-top: 12px;
+}
+.demo {
+  width: min(850px, 100%);
+  margin: 14px auto;
+  padding: 16px 25px;
+}
+.demo summary {
+  font-weight: 700;
+  color: var(--jade);
+  cursor: pointer;
+}
+.caseForm {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 15px;
+}
+.caseForm select {
+  width: 100%;
+}
+.sceneHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  color: var(--jade);
+}
+.leadq {
+  font-size: 21px;
+  font-weight: 700;
+  margin-block: 12px;
+}
+.readingGrid {
+  margin: 15px 0 8px;
+  display: grid;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+.readingGrid > div {
+  display: grid;
+  grid-template-columns: 118px minmax(0, 1fr);
+  gap: 5px 10px;
+  border-bottom: 1px solid var(--line);
+  padding-block: 9px;
+}
+.readingGrid dt {
+  color: var(--jade);
+  font-size: 14px;
+  font-weight: 700;
+}
+.readingGrid dd {
+  margin: 0;
+  font-size: 15px;
+}
+.readingGrid > div:last-child {
+  border: 0;
+}
+.group .sheet {
+  background: var(--paper);
+  border-radius: 12px;
+  margin-bottom: 14px;
+  padding-inline: 15px;
+}
+@media (max-width: 600px) {
+  .caseForm {
+    grid-template-columns: 1fr;
+  }
+  .readingGrid > div {
+    grid-template-columns: 1fr;
+  }
+  .leadq {
+    font-size: 18px;
+  }
+  .demo {
+    padding-inline: 15px;
+  }
+}

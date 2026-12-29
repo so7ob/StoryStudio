@@ -8,6 +8,7 @@ from statistics import mean
 from ziydia_live.core import normalized
 
 from .controls import PANELS, REFERENCE, TIMING
+from .creative import check_grounding, start_reading, working_limits
 from .quality import THRESHOLDS
 from .spec import AUDIENCES, timing
 
@@ -263,7 +264,7 @@ def estimate(b, info):
         "warnings": warnings,
         "final": False,
     }
-    arc = timing(seconds)
+    arc = timing(seconds, info["reading"]["rhythm"])
     weights = [a["percent"] for a in arc]
     budget, boards = allocate(words, weights), allocate(panels, weights)
     cursor = 1
@@ -494,8 +495,10 @@ def editorial(b, info):
 
 def prepare(s):
     b, info = s["brief"], s["info"]
-    estimate(b, info)
     research(b, info)
+    start_reading(b, info)
+    estimate(b, info)
+    working_limits(b, info)
     editorial(b, info)
     s["quality"]["target"] = THRESHOLDS.get(b["quality_level"], b["target_score"])
     s["quality"]["level"] = b["quality_level"]
@@ -631,11 +634,24 @@ def inspect_plan(s):
             and sum(a["panels"] for a in arc) == e["panels"]
             and arc[-1]["end"] == e["seconds"],
         ),
-        ("D07", "سؤال وتوزيع درامي", len(arc) == 7 and all(a["purpose"] for a in arc)),
+        (
+            "D07",
+            "اتساق المعالجة مع الموجز وحدود الكشف",
+            len(arc) == 7
+            and sum(a["percent"] for a in arc) == 100
+            and all(a["purpose"] for a in arc)
+            and check_grounding(s),
+        ),
         (
             "D08",
             "مواصفات العينة",
-            valid_sample(s) and len(info["scene_contract"]) == 18,
+            valid_sample(s)
+            and len(info["scene_contract"]) == 18
+            and all(
+                list(c["sheet"]) == info["scene_contract"]
+                and c["sheet"]["الإحالات"] == []
+                for c in info["sample"]
+            ),
         ),
         (
             "D09",

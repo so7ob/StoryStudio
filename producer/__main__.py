@@ -29,6 +29,9 @@ OPTIONS = {
     **options(),
     "knowledge": catalog(),
     "gestures": GESTURES,
+    "rehearsals": json.loads(
+        WEB.with_name("rehearsals.json").read_text(encoding="utf-8")
+    ),
     "modes": MODES,
     "audiences": AUDIENCES,
     "languages": LANGUAGES,

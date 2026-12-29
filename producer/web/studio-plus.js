@@ -28,6 +28,11 @@ const extendedNumbers = [
 ];
 const extendedFields = [
   "series",
+  "lead",
+  "motif",
+  "turn",
+  "perspective",
+  "fiction_reader",
   "reference_link",
   "idea",
   "framing",
@@ -71,7 +76,6 @@ function addSections() {
       religious: "دينية أو مختلطة",
     }) +
     '<label>اسم السلسلة<input name="series" maxlength="100"></label><label>رابط فني مرجعي<input type="url" dir="ltr" name="reference_link" maxlength="600" placeholder="https://"></label></div>' +
-    '<label>الفكرة الأولية<textarea name="idea" maxlength="600" rows="2"></textarea></label>' +
     '<div class="examples" id="ideas"></div>' +
     '<label>نص مسودتك لحساب الكلمات<textarea name="draft" rows="2" maxlength="40000" placeholder="ألصق مسودتك هنا أو اختر ملفًا"></textarea></label>' +
     '<div class="grid"><label>مسودة شخصية<input id="draftFile" type="file" accept=".txt,.docx,.pdf"></label><label>تسجيل صوتي<input type="file" id="audioFile" accept="audio/*"></label>' +
@@ -416,7 +420,7 @@ function planDetail(i, quality) {
   if (i.sample)
     html += card(
       "اختبار انسجام الصورة مع العبارة",
-      "<small>بطاقات إخراج أولية. لم تُنتج صور أو عبارات سردية.</small>" +
+      "<small>بطاقات أولية لاختبار التعبير. لم تُنتج صور أو رواية معتمدة.</small>" +
         i.sample
           .map(
             (c, n) =>
@@ -442,7 +446,9 @@ function planDetail(i, quality) {
               txt(c.withhold) +
               "</p><p>" +
               txt(c.test) +
-              "</p></details>",
+              "</p>" +
+              briefDetail(c) +
+              "</details>",
           )
           .join(""),
     );
