@@ -7,6 +7,7 @@
     <title>مدير الإنتاج · استوديو الحكاية</title>
     <link rel="icon" href="/mark.svg" />
     <link rel="stylesheet" href="/studio.css" />
+    <script src="/studio-plus.js" defer></script>
     <script src="/studio.js" defer></script>
   </head>
   <body>
@@ -43,12 +44,12 @@
             name="topic"
             rows="2"
             placeholder="مثلاً، أصحاب الجنة في سورة القلم"
-            required
             maxlength="240"
             minlength="3"
           ></textarea>
           <div class="examples">
-            <small>جرّب فكرة</small><button type="button" id="garden">أصحاب الجنة</button>
+            <small>جرّب فكرة</small><button type="button" id="elephant">أصحاب الفيل</button
+            ><button type="button" id="garden">أصحاب الجنة</button>
             <button type="button" id="well">جرس البئر</button
             ><button type="button" id="key">مفتاح سوق صنعاء</button>
           </div>
@@ -109,6 +110,7 @@
               ></textarea>
             </label>
           </details>
+          <div id="format"></div>
           <div class="row end">
             <div>
               <p id="policy"></p>
@@ -120,6 +122,9 @@
             </div>
           </div>
         </form>
+        <label class="importer"
+          >استيراد مدخلات خطة سابقة فقط <input type="file" id="import" accept=".json"
+        /></label>
       </section>
       <section id="plan" hidden aria-live="polite"></section>
       <section id="archive" hidden></section>

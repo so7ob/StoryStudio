@@ -11,6 +11,9 @@ from pathlib import Path
 
 from ziydia_live.core import ROOT, Access, Failure
 
+from .controls import inspect_draft, options
+from .direction import GESTURES
+from .knowledge import catalog
 from .manager import Conflict, Manager
 from .spec import AGENTS, AUDIENCES, CATEGORIES, LANGUAGES, MODES, STYLES
 
@@ -23,6 +26,9 @@ MIME = {
     ".webp": "image/webp",
 }
 OPTIONS = {
+    **options(),
+    "knowledge": catalog(),
+    "gestures": GESTURES,
     "modes": MODES,
     "audiences": AUDIENCES,
     "languages": LANGUAGES,
@@ -50,7 +56,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+            "default-src 'self'; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
         )
         self.end_headers()
         self.wfile.write(body)
@@ -63,6 +69,24 @@ class Handler(BaseHTTPRequestHandler):
         ):
             return self.send({}, 403)
         mgr = self.server.manager
+        if self.command == "POST" and self.path in (
+            "/api/measure/txt",
+            "/api/measure/pdf",
+            "/api/measure/docx",
+        ):
+            if (
+                self.headers.get("X-Studio") != self.server.token
+                or self.headers.get_content_type() != "application/octet-stream"
+            ):
+                return self.send({}, 403)
+            n = int(self.headers.get("Content-Length", 0))
+            if not 0 < n <= 2_000_000:
+                return self.send(
+                    {"error": "حجم المسودة يجب أن يكون أقل من ٢ ميغابايت."}, 413
+                )
+            return self.send(
+                inspect_draft(self.rfile.read(n), self.path.rsplit("/", 1)[1])
+            )
         if self.command == "POST":
             if (
                 self.path != "/api/command"
@@ -71,7 +95,7 @@ class Handler(BaseHTTPRequestHandler):
             ):
                 return self.send({}, 403)
             n = int(self.headers.get("Content-Length", 0))
-            if not 0 < n <= 16384:
+            if not 0 < n <= 196608:
                 return self.send({}, 413)
             try:
                 data = json.loads(self.rfile.read(n).decode("utf-8"))

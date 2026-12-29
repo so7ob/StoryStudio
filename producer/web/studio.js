@@ -6,6 +6,7 @@ const num = (v) => v.toLocaleString("ar-EG");
 const txt = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 const time = (s) => new Date(s).toLocaleTimeString("ar-EG", { hour12: false });
 const labels = {
+  PAUSED: "متوقفة مؤقتًا",
   DRAFT: "مخطط",
   ACCEPTED: "مكتمل",
   WAITING_USER: "بانتظارك",
@@ -56,6 +57,7 @@ function show(name) {
   window.scrollTo(0, 0);
 }
 function preview() {
+  syncFields();
   $("customDuration").hidden = field("duration").value !== "custom";
   field("seconds").required = !$("customDuration").hidden;
   field("seconds").disabled = $("customDuration").hidden;
@@ -71,23 +73,26 @@ function preview() {
     supervised: "تعتمد الطلب أولًا، ثم تراجع الخطة.",
   }[field("mode").value];
   $("engine").textContent = data.model
-    ? "نموذج محلي اختياري للخيال · " + data.model
+    ? "نموذج محلي للخيال أو لاختيار التكوين · " + data.model
     : "تخطيط بالقواعد المحلية دون اتصال أو رسوم";
 }
-function editor(s) {
+function editor(s, imported = false) {
   show("editor");
-  editing = s;
+  editing = imported ? null : s;
   form.reset();
+  for (const el of form.querySelectorAll("details")) el.open = false;
   $("more").open = Boolean(s);
   $("title").textContent = s ? "لنراجع طلبك" : "ما حكايتك اليوم؟";
-  $("start").textContent = s ? "إعداد نسخة جديدة ←" : "إعداد الخطة ←";
-  $("cancelEdit").hidden = !s;
+  $("start").textContent = s && !imported ? "إعداد نسخة جديدة ←" : "إعداد الخطة ←";
+  $("cancelEdit").hidden = !s || imported;
   const b = s ? s.brief : data.preferences;
   for (const k of ["topic", "goal", "notes", "mode", "style", "audience", "language", "yemeni"]) {
     if (b[k] !== undefined) field(k).value = b[k];
   }
   field("category").value = b.categories?.[0] || "";
   field("extra").value = b.categories?.[1] || "";
+  for (const el of form.querySelectorAll('[name="otherCategory"]'))
+    el.checked = (b.categories || []).slice(2).includes(el.value);
   field("religious").checked = !!b.religious;
   field("panels").value = b.panels || "";
   field("duration").value = String(b.seconds || 0);
@@ -95,13 +100,16 @@ function editor(s) {
     field("duration").value = "custom";
     field("seconds").value = b.seconds;
   }
+  restoreExtras(b);
   preview();
 }
 function example(topic, cat) {
   field("topic").value = topic;
   field("category").value = cat;
   field("extra").value = "";
+  for (const el of form.querySelectorAll('[name="otherCategory"]')) el.checked = false;
   field("religious").checked = cat === "quran";
+  ideas();
   preview();
 }
 function flag(s) {
@@ -135,6 +143,10 @@ function task(step) {
     "</p><p>معيار القبول　" +
     txt(step.test) +
     "</p>" +
+    (step.instruction ? "<p><b>المهمة</b>　" + txt(step.instruction) + "</p>" : "") +
+    (step.depends_on?.length
+      ? "<p>تعتمد على　<bdi>" + step.depends_on.map(txt).join(" · ") + "</bdi></p>"
+      : "") +
     (step.requires_owner ? "<p>تتطلب اعتمادك</p>" : "") +
     "</details>"
   );
@@ -147,37 +159,50 @@ function renderPlan(s, readonly = false) {
     e = info.estimates;
   const intake = s.steps[0].status === "WAITING_USER",
     running = s.status === "RUNNING";
-  const active = !readonly && !running;
+  const paused = s.status === "PAUSED",
+    legacy = !info.planning_revision;
+  const active = !readonly && !running && !paused;
   const actions = [];
-  if (active && s.status === "WAITING_USER")
+  if (paused && !readonly) actions.push(button("resume", "استئناف", true));
+  if (active && !legacy && s.status === "WAITING_USER")
     actions.push(button("approve", intake ? "اعتماد الطلب" : "اعتماد الخطة", true));
   if (active)
     actions.push(button("edit", "تعديل الطلب", s.status === "WAITING_INPUT" || s.status === "HELD"));
+  if (active) actions.push(button("replan", legacy ? "ترقية الخطة مع حفظ الأصل" : "إعادة التخطيط", legacy));
+  if (active) actions.push(button("pause", "إيقاف مؤقت"));
   if (!running) actions.push(button("download", "تنزيل الخطة JSON"));
   if (active) actions.push(button("archive", "حفظ وإغلاق"));
   if (readonly) actions.push(button("back", "رجوع", true));
-  const stateTitle = readonly
-    ? "للقراءة فقط"
-    : running
-      ? "يقارن مدير الإنتاج خيارات الافتتاح"
-      : s.handoff
-        ? "التكليف جاهز · " + opts.agents[s.handoff.to]
-        : intake
-          ? "راجع طلب القصة"
-          : s.status === "WAITING_INPUT"
-            ? "تحديد نطاق القصة"
-            : s.status === "HELD"
-              ? "توقّف التخطيط"
-              : "راجع خطة الإنتاج";
-  const message = readonly
-    ? "تعرض نسخة محفوظة. لا تُشغّل هذه الصفحة أي مهمة."
-    : s.handoff
-      ? s.handoff.instruction + " التكليف محفوظ ولم يُرسل."
-      : s.status === "WAITING_USER"
-        ? intake
-          ? "راجع موضوع القصة والجمهور قبل البدء في إعداد الخطة."
-          : "تحقّق من التقديرات والتوجيهات قبل تجهيز التكليف التالي."
-        : s.events.filter((ev) => ev.actor === "A01").at(-1).text;
+  const stateTitle = paused
+    ? "التخطيط متوقف مؤقتًا"
+    : legacy && !readonly
+      ? "توجد نسخة أحدث من مدير الإنتاج"
+      : readonly
+        ? "للقراءة فقط"
+        : running
+          ? "يقارن مدير الإنتاج خيارات الافتتاح"
+          : s.handoff
+            ? "التكليف جاهز · " + opts.agents[s.handoff.to]
+            : intake
+              ? "راجع طلب القصة"
+              : s.status === "WAITING_INPUT"
+                ? "تحديد نطاق القصة"
+                : s.status === "HELD"
+                  ? "توقّف التخطيط"
+                  : "راجع خطة الإنتاج";
+  const message = paused
+    ? "استأنف الخطة لمتابعة العمل."
+    : legacy && !readonly
+      ? "احتفظنا بالخطة الحالية دون تعديل. اضغط ترقية لإنشاء نسخة بالتقديرات واختبارات الاتساق الجديدة."
+      : readonly
+        ? "تعرض نسخة محفوظة. لا تُشغّل هذه الصفحة أي مهمة."
+        : s.handoff
+          ? s.handoff.instruction + " التكليف محفوظ ولم يُرسل."
+          : s.status === "WAITING_USER"
+            ? intake
+              ? "راجع موضوع القصة والجمهور قبل البدء في إعداد الخطة."
+              : "تحقّق من التقديرات والتوجيهات قبل تجهيز التكليف التالي."
+            : s.events.filter((ev) => ev.actor === "A01").at(-1).text;
   let html =
     '<div class="banner"><div class="eyebrow"><bdi>A01</bdi> / النسخة ' +
     num(s.version) +
@@ -192,8 +217,11 @@ function renderPlan(s, readonly = false) {
     "</p></div>";
   html +=
     '<div class="stats">' +
-    stat("المدة المستهدفة", e.seconds ? num(e.seconds) + " ثانية" : "حسب المعنى") +
-    stat("تقدير كلمات الراوي", e.words ? num(e.words) : "بعد النص") +
+    stat(
+      b.duration_mode === "auto" ? "المدة التقديرية" : "المدة المستهدفة",
+      e.seconds ? num(e.seconds) + " ثانية" : "حسب المعنى",
+    ) +
+    stat("تقدير كلمات الراوي", e.words != null ? num(e.words) : "بعد النص") +
     stat(e.fixed_panels ? "اللوحات المطلوبة" : "تقدير اللوحات", e.panels ? num(e.panels) : "حسب المشاهد") +
     stat("الإنفاق الخارجي", "معطّل") +
     "</div>";
@@ -206,6 +234,7 @@ function renderPlan(s, readonly = false) {
     '<div class="actions">' +
     actions.join("") +
     "</div></section>";
+  html += extras(s);
   if (info.research) {
     const r = info.research;
     html += card(
@@ -252,14 +281,27 @@ function renderPlan(s, readonly = false) {
       "</div>",
   );
   html +=
+    planDetail(info, s.quality) +
     '<section class="card"><h3>مراحل القصة</h3><small>الاسم داخل كل مرحلة يحدّد المسؤول المقترح. افتحها لفحص شروطها.</small>' +
     s.steps.map(task).join("") +
     '</section></div><aside class="stack">';
-  const details = [info.audience, info.language, info.style, b.goal, b.notes].filter(Boolean);
+  const details = [
+    info.audiences?.join(" · ") || info.audience,
+    info.language,
+    info.style,
+    b.series,
+    b.idea,
+    b.goal,
+    b.notes,
+    b.terms_keep && "يفضّل · " + b.terms_keep,
+    b.terms_avoid && "يستبعد · " + b.terms_avoid,
+  ].filter(Boolean);
   html += card(
     "موجز القصة",
     details.map((t) => "<p>" + txt(t) + "</p>").join("") +
-      "<small>تقدير أولي وفق ١٣٢ كلمة و١٣٫٧ لوحة للدقيقة. يُضبط الإيقاع بعد التسجيل.</small>" +
+      "<small>تقدير مبدئي · " +
+      num(e.words_per_minute ?? 132) +
+      " كلمة في الدقيقة. يُضبط الإيقاع بعد التسجيل.</small>" +
       (active
         ? '<div class="actions">' +
           button("remember", "حفظ تفضيلاتي") +
@@ -293,10 +335,15 @@ function renderPlan(s, readonly = false) {
       .join(""),
   );
   html += card(
-    "شروط جودة الحلقة التجريبية",
-    "<p>الهدف ٩٥ من ١٠٠، وكل لوحة ٩٠ على الأقل.</p><p>لا تسليم مع نقص التغطية أو مشكلة حرجة أو كبيرة.</p>" +
+    "شروط جودة الحلقة",
+    "<p>الهدف " +
+      num(s.quality.target) +
+      " من ١٠٠، وكل لوحة " +
+      num(s.quality.panel_min) +
+      " على الأقل.</p><p>لا تسليم مع نقص التغطية أو مشكلة حرجة أو كبيرة.</p>" +
       '<div class="inset">لم تُقيّم الحلقة بعد. تبقى المراجعة مستقلة عن موافقتك على الخطة.</div>',
   );
+  html += contextCard(s, active);
   if (s.version > 1)
     html += card(
       "النسخ السابقة",
@@ -307,6 +354,10 @@ function renderPlan(s, readonly = false) {
         "</div>",
     );
   $("plan").innerHTML = html + "</aside></div>";
+  if ($("scope"))
+    $("scope").onchange = () => {
+      $("boardRow").hidden = $("scope").value !== "scene";
+    };
   if (running)
     timer = setTimeout(async function poll() {
       try {
@@ -375,18 +426,34 @@ async function command(action, extra = {}) {
 form.addEventListener("submit", (ev) => {
   ev.preventDefault();
   const b = Object.fromEntries(new FormData(form));
-  b.categories = [b.category, b.extra].filter(Boolean);
+  b.categories = [
+    ...new Set(
+      [
+        b.category,
+        b.extra,
+        ...[...form.querySelectorAll('[name="otherCategory"]:checked')].map((el) => el.value),
+      ].filter(Boolean),
+    ),
+  ];
   b.seconds = Number(b.duration === "custom" ? b.seconds : b.duration);
   b.panels = Number(b.panels || 0);
   b.yemeni = Number(b.yemeni ?? 15);
   b.religious = field("religious").checked;
+  gather(b);
   command(editing ? "revise" : "create", { brief: b });
 });
 $("plan").onclick = async (ev) => {
   const a = ev.target.closest("button")?.dataset.action;
   if (!a) return;
   try {
-    if (a === "edit") editor(data.current);
+    if (a === "add_card")
+      await command(a, {
+        scope: $("scope").value,
+        practice: $("practice").value,
+        board: Number($("board").value),
+      });
+    else if (a.startsWith("drop")) await command("disable_card", { card: a.slice(4) });
+    else if (a === "edit") editor(data.current);
     else if (a === "archive") $("confirm").showModal();
     else if (a === "back") data.current?.id === viewing.id ? home() : archive();
     else if (/^v\d+$/.test(a)) renderPlan(await request("plans/" + viewing.id + "/" + a.slice(1)), true);
@@ -434,6 +501,23 @@ async function init() {
     })) {
       $(id).innerHTML = choices(map);
     }
+    $("more").insertAdjacentHTML(
+      "beforeend",
+      '<details class="group"><summary>إضافة تصنيفات أخرى</summary><div class="checkgrid">' +
+        Object.entries(opts.categories)
+          .map(
+            ([k, v]) =>
+              '<label><input type="checkbox" name="otherCategory" value="' +
+              txt(k) +
+              '">' +
+              txt(v) +
+              "</label>",
+          )
+          .join("") +
+        "</div></details>",
+    );
+    addSections();
+    $("elephant").onclick = () => example("أصحاب الفيل", "quran");
     $("garden").onclick = () => example("أصحاب الجنة في سورة القلم", "quran");
     $("well").onclick = () =>
       example("راعي الماعز الصغير الذي سمع جرسًا من بئر جافة في قرية يمنية", "fiction");

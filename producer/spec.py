@@ -4,6 +4,8 @@ import re
 
 from ziydia_live.core import SEARCH, normalized, phrases
 
+from .controls import classify, configure, validate
+
 MODES = {"joint": "تشاركي", "supervised": "إشرافي", "auto": "تلقائي"}
 CATEGORIES = {
     "quran": "القصص القرآنية",
@@ -195,12 +197,17 @@ def brief(data):
         return value
 
     topic = field("topic", 240)
+    if not topic:
+        candidate = field("idea", 600) or field("goal")
+        topic = " ".join(candidate.split()[:12])[:200]
     if (
         len(normalized(topic)) < 3
         or not re.search("[ء-ي]", topic)
         or re.search(r"[:/]|www\.", topic)
     ):
-        raise ValueError("اكتب موضوعًا عربيًا واضحًا من ٣ إلى ٢٤٠ حرفًا دون روابط.")
+        raise ValueError(
+            "اكتب عنوانًا أو فكرة أو هدفًا بالعربية. يلزم عنوان واضح من ٣ إلى ٢٤٠ حرفًا دون روابط حتى مع إرفاق مسودة."
+        )
     kinds = data.get("categories", [])
     if (
         not isinstance(kinds, list)
@@ -222,42 +229,51 @@ def brief(data):
     religious = data.get("religious", False)
     if type(religious) is not bool:
         raise ValueError("حدّد سياسة التوثيق.")
-    return {
-        "topic": topic,
-        "goal": field("goal"),
-        "notes": notes,
-        "mode": choice("mode", MODES, "joint"),
-        "categories": list(dict.fromkeys(kinds)),
-        "audience": audience,
-        "language": language,
-        "yemeni": number("yemeni", 15, 0, 100),
-        "style": style,
-        "seconds": number("seconds", 0, 0, 86400),
-        "panels": number("panels", 0, 0, 20000),
-        "religious": religious,
-    }
+    return validate(
+        {
+            **configure(data, field, choice, number, AUDIENCES),
+            "topic": topic,
+            "goal": field("goal"),
+            "notes": notes,
+            "mode": choice("mode", MODES, "joint"),
+            "categories": list(dict.fromkeys(kinds)),
+            "audience": audience,
+            "language": language,
+            "yemeni": number("yemeni", 15, 0, 100),
+            "style": style,
+            "seconds": number("seconds", 0, 0, 86400),
+            "panels": number("panels", 0, 0, 20000),
+            "religious": religious,
+        }
+    )
 
 
 def scope(b):
     # Conservative routing hints. These never attest to a fact or authorize writing.
-    text = normalized(" ".join([b["topic"], b["goal"], b["notes"]])).translate(
-        str.maketrans("أإآى", "اااي")
+    text = normalized(
+        " ".join(
+            b[k] for k in ("topic", "idea", "goal", "notes", "series", "terms_keep")
+        )
     )
     kinds = set(b["categories"])
-    scripture = re.search(
-        r"قران|سور[ةه] |اية قرانية|اصحاب (?:الجنة|الفيل|الكهف|الاخدود|السبت|الرس)|ذي القرنين|ذو القرنين",
-        text,
-    )
-    faith = re.search(
-        r"جريج|النبي|نبي |رسول|حديث شريف|الامام|اهل البيت|الصحاب[ية]|عليه السلام|ديني|دينية|صلي الله|تفسير|الانبياء|رضي الله|الخليفة|المسجد|عز وجل|السيرة النبوية|\bالله\b|ﷺ",
-        text,
-    )
-    if scripture or faith or kinds & RELIGIOUS or b["religious"]:
-        return "ziydia", ("quran" if scripture else "faith")
+    signal = classify(text)
     if (
-        "fiction" in kinds or re.search(r"خيالي|متخيل|من وحي الخيال", text)
-    ) and not kinds.intersection(
-        {"history", "reality", "biography", "science", "yemen"}
+        signal
+        or kinds & RELIGIOUS
+        or b["religious"]
+        or b["measurement"].get("protected")
+        or b["evidence_type"] == "religious"
+    ):
+        return "ziydia", signal or "faith"
+    if (
+        kinds.intersection({"history", "reality", "biography", "science", "yemen"})
+        or b["evidence_type"] == "documented"
+    ):
+        return "documentary", None
+    if (
+        "fiction" in kinds
+        or b["evidence_type"] == "original"
+        or re.search(r"خيالي|متخيل|من وحي الخيال", text)
     ):
         return "fiction", "fiction"
     return "clarify", None
@@ -347,6 +363,22 @@ def schedule(info, mode):
     previous = "طلب المالك"
     for i, (title, owners, output, test) in enumerate(STAGES, 1):
         skip = info["route"] == "fiction" and i in (3, 4)
+        if info["route"] == "documentary" and i in (3, 4):
+            title, owners, output, test = (
+                (
+                    "تحديد مواد التوثيق",
+                    "A01",
+                    "قائمة المواد المصرّح بها",
+                    "تحديد مصدر موثوق لكل معلومة، وفصل أي مادة دينية",
+                )
+                if i == 3
+                else (
+                    "مراجعة الحقائق",
+                    "A03",
+                    "كشف الحقائق المراجعة",
+                    "فحص كل معلومة مستقلاً قبل سردها",
+                )
+            )
         stages.append(
             {
                 "id": f"P{i:02}",

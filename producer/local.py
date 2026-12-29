@@ -75,6 +75,20 @@ class LocalAdvisor:
             raise ValueError("استخدم نموذج Qwen Instruct المتوافق مع ChatML.")
         self.grammar = LlamaGrammar.from_json_schema
 
+    def frame(self, controls, keys):
+        from .direction import ANGLES
+
+        data = json.dumps(
+            {"controls": controls, "choices": {k: ANGLES[k] for k in keys}},
+            ensure_ascii=False,
+        )
+        prompt = (
+            "<|im_start|>system\nاختر معالجة لتكوين لوحات الحكواتي تلائم الجمهور والتشويق والكادر. أعد مفتاح الاختيار فقط. لا تستنتج وقائع.<|im_end|>\n<|im_start|>user\n"
+            + data
+            + " /no_think<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+        )
+        return self._choose(prompt, keys)
+
     def __call__(self, b, keys):
         choices = {key: TREATMENTS[key][1] for key in keys}
         data = (
@@ -98,6 +112,9 @@ class LocalAdvisor:
             + data
             + " /no_think<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
         )
+        return self._choose(prompt, keys)
+
+    def _choose(self, prompt, keys):
         grammar = self.grammar(
             json.dumps({"type": "string", "enum": keys}), verbose=False
         )

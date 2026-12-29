@@ -1,10 +1,12 @@
 """Optional browser acceptance test with a disposable manager, no live library access."""
 
+import io
 import json
 import os
 import sys
 import tempfile
 import threading
+import wave
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -12,6 +14,90 @@ from playwright.sync_api import expect, sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from producer.__main__ import server
 from producer.manager import Manager
+
+
+def controls(page, url, advisor):
+    page.goto(url)
+    page.locator("#editor").wait_for()
+    incoming = {
+        "brief": {
+            "topic": "أصحاب الفيل",
+            "categories": ["quran"],
+            "religious": True,
+            "mode": "joint",
+        },
+        "plan_approved": True,
+        "approved": True,
+    }
+    page.locator("#import").set_input_files(
+        {
+            "name": "old.json",
+            "mimeType": "application/json",
+            "buffer": json.dumps(incoming).encode(),
+        }
+    )
+    expect(page.locator("#topic")).to_have_value("أصحاب الفيل")
+    page.locator("#start").click()
+    expect(page.locator(".checks div")).to_have_count(16)
+    expect(page.locator(".rehearsal")).to_have_count(5)
+    expect(page.locator('[data-action="approve"]')).to_be_visible()
+    expect(page.locator(".stats")).to_contain_text("٣٣٠")
+    page.locator('[data-action="pause"]').click()
+    expect(page.locator('[data-action="resume"]')).to_be_visible()
+    page.reload()
+    page.locator('[data-action="resume"]').click()
+    page.get_by_text("إدارة ذاكرة التوجيهات", exact=True).click()
+    page.locator("#scope").select_option("scene")
+    page.locator("#board").fill("3")
+    page.locator('[data-action="add_card"]').click()
+    expect(page.get_by_text("تعطيل", exact=True)).to_have_count(1)
+    page.locator('[data-action="replan"]').click()
+    expect(page.locator("#plan")).to_contain_text("اللوحة 3")
+    page.locator('[data-action="edit"]').click()
+    page.locator("#limits summary").click()
+    page.locator("#duration_mode").select_option("audio")
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(8000)
+        wav.writeframes(bytes(16000 * 9))
+    page.locator("#audioFile").set_input_files(
+        {"name": "duration.wav", "mimeType": "audio/wav", "buffer": buf.getvalue()}
+    )
+    expect(page.locator("#audio_seconds")).to_have_value("9")
+    page.locator("#audioFile").set_input_files([])
+    expect(page.locator("#audio_seconds")).to_have_value("")
+    page.locator("#duration_mode").select_option("text")
+    page.locator("#draftFile").set_input_files(
+        {
+            "name": "private.txt",
+            "mimeType": "text/plain",
+            "buffer": ("عِبارة " * 132).encode(),
+        }
+    )
+    expect(page.locator("#measured")).to_contain_text("١٣٢")
+    page.locator("#panel_mode").select_option("range")
+    page.locator("#panel_min").fill("16")
+    page.locator("#panel_max").fill("18")
+    if advisor:
+        page.locator("#look summary").click()
+        page.locator("#framing").select_option("local")
+    page.locator("#start").click()
+    expect(page.locator("#plan:not([hidden]) .checks div")).to_have_count(
+        16, timeout=120000
+    )
+    expect(page.locator(".stats")).to_contain_text("٦٠ ثانية")
+    expect(page.locator(".stats")).to_contain_text("١٦")
+    if advisor:
+        expect(page.locator("#plan")).to_contain_text("اختارها النموذج المحلي")
+        print("PASS local model on enumerated framing controls only")
+    page.locator('[data-action="archive"]').click()
+    page.locator('button[value="close"]').click()
+    expect(page.locator("#topic")).to_have_value("")
+    print(
+        "PASS import, pause, owner memory, replan, text measurement and panel interval"
+    )
 
 
 def exercise(page, url):
@@ -86,9 +172,14 @@ if __name__ == "__main__":
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.on(
                 "request",
-                lambda req: None if req.url.startswith(url) else errors.append(req.url),
+                lambda req: (
+                    None
+                    if req.url.startswith((url, "blob:" + url))
+                    else errors.append(req.url)
+                ),
             )
             try:
+                controls(page, url, advisor)
                 exercise(page, url)
                 if advisor:
                     current = httpd.manager.snapshot()["current"]

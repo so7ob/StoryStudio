@@ -10,7 +10,10 @@ from pathlib import Path
 
 from ziydia_live.core import fingerprint, write
 
+from .direction import angle_keys, design_input, direct
+from .knowledge import Knowledge
 from .local import options, treatment
+from .planning import inspect_plan, prepare
 from .quality import GATES, WEIGHTS
 from .spec import brief, intake, schedule
 
@@ -61,6 +64,13 @@ def plan_ready(s):
     s["steps"][1]["status"] = "ACCEPTED"
     s["plan_approved"] = True
     route = s["info"]["route"]
+    if route == "documentary":
+        s["status"] = s["steps"][2]["status"] = "HELD"
+        event(
+            s,
+            "خطة الوقائع معتمدة. تنتظر تحديد مصادر مأذونة ومراجعة الوقائع قبل تكليف الكاتب.",
+        )
+        return
     index = 2 if route == "ziydia" else 4
     step = s["steps"][index]
     step["status"] = "WAITING_AGENT"
@@ -71,6 +81,20 @@ def plan_ready(s):
         "topic": s["brief"]["topic"],
         "plan": s["digest"],
         "dispatched": False,
+        "job_id": f"{s['id']}-v{s['version']}-{step['id']}",
+        "version": s["version"],
+        "deliverable": step["output"],
+        "acceptance": step["test"],
+        "questions": s["info"]["research"]["questions"]
+        if route == "ziydia" and s["info"]["research"].get("questions")
+        else [],
+        "constraints": {
+            "paid": False,
+            "publish": False,
+            "limit": s["brief"].get("retries", 5),
+        },
+        "source_policy": "https://ziydia.com/search" if route == "ziydia" else None,
+        "research": deepcopy(s["info"]["research"]) if route == "ziydia" else None,
         "instruction": (
             "ابدأ من الموضوع وابحث في نصوص الكتب بالمكتبة الزيدية. سجّل نتيجة حقيقية واقرأ السياق قبل الإحالة إلى المدقق."
             if route == "ziydia"
@@ -86,6 +110,7 @@ class Manager:
         self.root.mkdir(exist_ok=True, parents=True)
         self.lock = threading.RLock()
         self.advisor = advisor
+        self.knowledge = Knowledge(self.root)
         self.current = None
         self.history = {}
         # An interrupted model call has no result. Preserve the input, never replay silently.
@@ -145,6 +170,7 @@ class Manager:
             pref = self.root / "producer" / "preferences.json"
             return {
                 "current": deepcopy(self.current),
+                "knowledge": self.knowledge.visible(),
                 "history": sorted(
                     self.history.values(), key=lambda r: r["updated"], reverse=True
                 ),
@@ -192,18 +218,52 @@ class Manager:
                 )
             if s["status"] == "RUNNING":
                 raise Conflict("انتظر اكتمال التخطيط المحلي.")
+            if action == "pause" and s["status"] in (
+                "WAITING_USER",
+                "WAITING_AGENT",
+                "WAITING_INPUT",
+                "HELD",
+            ):
+                s["paused_from"] = s["status"]
+                s["status"] = "PAUSED"
+                event(s, "أوقفتَ مسار التخطيط مع الاحتفاظ بحالته.", "owner")
+                self.save(s)
+                return self.snapshot()
+            if action == "resume" and s["status"] == "PAUSED":
+                s["status"] = s.pop("paused_from")
+                event(s, "استأنفتَ الخطة من الموضع المحفوظ.", "owner")
+                self.save(s)
+                return self.snapshot()
+            if s["status"] == "PAUSED" and action != "archive":
+                raise Conflict("استأنف الخطة قبل تعديلها.")
+            if action in ("add_card", "disable_card"):
+                self.knowledge.change(s, data, stamp())
+                event(
+                    s,
+                    "حدّثت توجيهات العمل. تسري على الخطط الجديدة أو عند إعداد نسخة جديدة.",
+                    "owner",
+                )
+                self.save(s)
+                return self.snapshot()
+            if action == "replan":
+                return self.begin(brief(s["brief"]), s)
             if action == "revise":
                 return self.begin(brief(data.get("brief")), s)
             if action == "archive":
                 s.update(status="ARCHIVED", handoff=None)
                 event(s, "أُغلقت الخطة وحُفظت للمراجعة.", "owner")
             elif action == "approve" and s["status"] == "WAITING_USER":
+                if "planning_revision" not in s["info"]:
+                    raise Conflict(
+                        "خطة من إصدار سابق. استخدم إعادة التخطيط أولًا لحفظها وإنشاء نسخة مدققة."
+                    )
                 if s["steps"][0]["status"] == "WAITING_USER":
                     s["steps"][0]["status"] = "ACCEPTED"
                     event(s, "اعتمدتَ موجز الطلب.", "owner")
                     return self.plan(s)
                 if (
-                    s["info"]["route"] == "clarify"
+                    any(c["status"] != "PASS" for c in inspect_plan(s))
+                    or s["info"]["route"] == "clarify"
                     or s["steps"][1]["status"] != "WAITING_USER"
                     or data.get("digest") != s["digest"]
                     or plan_digest(s) != s["digest"]
@@ -262,16 +322,34 @@ class Manager:
                 "reviewer": "A11",
             },
         }
+        info["planning_revision"] = 2
+        prepare(s)
+        self.knowledge.apply(s)
         if old:
-            event(s, "عُدّل الطلب. أُلغيت صلاحية اعتماد النسخة السابقة وتكليفها.", "owner")
-        event(s, "تحققت من الطلب وحدّدت مسار التوثيق.")
-        if info["route"] == "clarify":
-            s["status"] = "WAITING_INPUT"
-            s["steps"][0]["status"] = "WAITING_INPUT"
+            # Compare content separately from defaults that older formats did not have.
+            try:
+                previous = brief(old["brief"])
+            except (TypeError, ValueError):
+                previous = old["brief"]
+            info["changes"] = [k for k, v in b.items() if v != previous.get(k)]
+            info["comparison"] = {
+                "version": old["version"],
+                "previous": {
+                    k: old["info"]["estimates"].get(k)
+                    for k in ("seconds", "words", "panels")
+                },
+                "same_input": not info["changes"],
+                "prior_approval": old["plan_approved"],
+            }
             event(
                 s,
-                "حدّد إن كانت الحكاية خيالية أو تتضمن مادة دينية. يبقى توثيق سائر الوقائع معلّقًا.",
+                "حُفظت النسخة السابقة. لا ينتقل اعتماد أو تكليف إلى هذه النسخة.",
+                "owner",
             )
+        event(s, "تحققت من الطلب وحدّدت مسار التوثيق.")
+        if info["issues"]:
+            s["status"] = s["steps"][0]["status"] = "WAITING_INPUT"
+            event(s, " ".join(info["issues"]))
         elif b["mode"] == "supervised":
             s["status"] = "WAITING_USER"
             s["steps"][0]["status"] = "WAITING_USER"
@@ -283,15 +361,20 @@ class Manager:
         return self.snapshot()
 
     def plan(self, s):
-        if (
-            self.advisor
-            and s["info"]["route"] == "fiction"
-            and len(options(s["brief"])) > 1
-        ):
+        framing = s["brief"]["framing"] == "local"
+        creative = s["info"]["route"] == "fiction" and len(options(s["brief"])) > 1
+        if framing and not self.advisor:
+            event(s, "لم يُضبط نموذج محلي. ستختار القواعد المعالجة البصرية.")
+        if self.advisor and (creative or framing):
             s["engine"] = self.advisor.name
             s["steps"][1]["status"] = "RUNNING"
             s["status"] = "RUNNING"
-            event(s, "يقارن النموذج المحلي بين معالجات افتتاحية مناسبة للموضوع.")
+            event(
+                s,
+                "يقارن النموذج المحلي بين خيارات الإخراج من إعدادات العرض."
+                if framing
+                else "يقارن النموذج المحلي بين معالجات افتتاحية مناسبة للموضوع.",
+            )
             self.save(s)
             threading.Thread(
                 target=self.suggest, args=(deepcopy(s),), daemon=True
@@ -303,12 +386,28 @@ class Manager:
         return self.snapshot()
 
     def suggest(self, s):
+        b = s["brief"]
+        framing = b["framing"] == "local"
+        fiction = s["info"]["route"] == "fiction"
+        keys = angle_keys(b) if framing else options(b)
         try:
-            keys = options(s["brief"])
-            key = self.advisor(s["brief"], keys)
-            suggestion = treatment(key) if key in keys else None
-        except (RuntimeError, ValueError, TypeError, OSError, KeyError, IndexError):
-            suggestion = None
+            key = (
+                self.advisor.frame(design_input(b), keys)
+                if framing
+                else self.advisor(b, keys)
+            )
+        except (
+            RuntimeError,
+            ValueError,
+            TypeError,
+            OSError,
+            KeyError,
+            IndexError,
+            AttributeError,
+        ):
+            key = None
+        if not isinstance(key, str) or key not in keys:
+            key = None
         with self.lock:
             if (
                 not self.current
@@ -316,20 +415,39 @@ class Manager:
                 or self.current["sequence"] != s["sequence"]
             ):
                 return
-            if suggestion:
-                s["suggestion"] = suggestion
-                event(s, "اختار النموذج المحلي معالجة من القائمة المتاحة.")
+            if fiction:
+                s["suggestion"] = treatment(
+                    key if key and not framing else options(b)[0]
+                )
+            if key:
+                event(
+                    s,
+                    "اختار النموذج المحلي معالجة بصرية من القائمة دون تلقي نص القصة."
+                    if framing
+                    else "اختار النموذج المحلي معالجة من القائمة المتاحة.",
+                )
             else:
                 event(
                     s,
                     "تعذّر قبول اختيار النموذج. استُخدمت القواعد المحلية لاختيار المعالجة.",
                 )
-                s["suggestion"] = treatment(options(s["brief"])[0])
                 s["engine"] = "قواعد محلية"
-            self.finish(s)
+            self.finish(s, key if framing else None)
 
-    def finish(self, s):
+    def finish(self, s, selected=None):
+        direct(s, selected)
+        info = s["info"]
+        info["checks"] = inspect_plan(s)
+        if any(c["status"] != "PASS" for c in info["checks"]):
+            s["status"] = s["steps"][1]["status"] = "HELD"
+            event(s, "توقفت الخطة لوجود فحص غير مكتمل. راجع القائمة ثم عدّل المدخلات.")
+            self.save(s)
+            return
         s["digest"] = plan_digest(s)
+        event(
+            s,
+            "تحقّقت من اتساق التوقيت واللوحات وأعددت شروط التكليف دون استدعاء أي وكيل آخر.",
+        )
         event(s, "أعددت خطة المراحل وتقديرات السرد وحدود الجودة.")
         if s["brief"]["mode"] == "auto":
             event(s, "اعتُمدت الخطة وفق النمط التلقائي.")
