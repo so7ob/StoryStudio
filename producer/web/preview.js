@@ -95,7 +95,7 @@ function paint5(canvas, card, cast, cut, caption, mode, fraction, cue, palette) 
     hostX = middle ? 480 : right ? 812 : 148;
   const focus = cast.shown && !middle ? (right ? 335 : 625) : 480;
   if (mode === "letters" || mode === "sound") {
-    rect(0, 0, 960, 540, tone);
+    rect(0, -offset, 960, canvas.height, tone);
     const heading = mode === "letters" ? "طبقة النص" : card.delivery;
     textLayer5(g, heading, [50, 30, 860, 80], 34, amber);
     canvas.dataset.fit = textLayer5(
@@ -107,19 +107,20 @@ function paint5(canvas, card, cast, cut, caption, mode, fraction, cue, palette) 
     );
     textLayer5(g, mode === "sound" ? card.effect : card.entry, [40, 430, 880, 60], 25, ivory);
   } else {
-    rect(0, 360, 960, 180, "#e3d4b5");
+    rect(0, 360, 960, 180 + offset, "#e3d4b5");
     // The stage shows framing, never infers unmentioned people or the reveal.
     for (let j = 0; j < 10; j++) {
       const x = j * 110 - 32,
-        top = 215 + ((j * 59) % 110);
+        top = 215 + ((j * 59) % 110) - offset * 0.39;
       rect(x, top, 98, 366 - top, "#e9dec6", 6);
       for (let y = top + 15; y < 345; y += 39)
         for (let k = 0; k < 3; k++) rect(x + 13 + 26 * k, y, 18, 23, "#f6efdd", 6);
     }
-    const anchorY = middle ? 212 : 327;
+    const anchorY = tall ? 140 - offset * 0.2 : middle ? 212 : 327;
     const guideWidth = /قريبة/.test(card.size) ? 360 : 445;
     g.save();
-    g.translate(focus, anchorY);
+    g.translate(tall ? 480 : focus, anchorY);
+    if (tall) g.scale(1.35, 1.34);
     const anim = ["still", "pan"].includes(cut.motion)
       ? 0
       : cut.level * 0.006 * fraction * (cut.motion === "out" ? -1 : 1);
@@ -143,9 +144,13 @@ function paint5(canvas, card, cast, cut, caption, mode, fraction, cue, palette) 
     g.restore();
     if (cast.shown) {
       g.save();
-      g.translate(hostX, middle ? 427 : 345);
+      if (tall) {
+        const scale = 1 + offset / 520;
+        g.translate(middle ? 480 : right ? 960 - 150 * scale : 150 * scale, 358 + offset * 0.63);
+        g.scale(scale, scale);
+      } else g.translate(hostX, middle ? 427 : 345);
       if (right) g.scale(-1, 1);
-      if (middle) g.scale(0.72, 0.72);
+      if (middle && !tall) g.scale(0.72, 0.72);
       const skin = "#c88657",
         hair = "#253c3b";
       oval(0, 137, 110, 15, "#bca789");
@@ -246,9 +251,9 @@ function paint5(canvas, card, cast, cut, caption, mode, fraction, cue, palette) 
       const shape = cue?.shape,
         wide = shape === "شريط" || cue?.separate;
       const w = wide ? 924 : tall ? 866 : 696,
-        h = wide ? 124 : tall ? 236 : middle ? 124 : 166;
+        h = wide ? 124 : offset > 300 ? 236 : tall ? 158 : middle ? 124 : 166;
       const x = wide || tall || middle || !cast.shown ? (960 - w) / 2 : right ? 50 : 214;
-      const y = cue?.separate ? 468 + offset - h : tall ? Math.max(-offset + 55, -offset * 0.7) : 18;
+      const y = cue?.separate ? 468 + offset - h : offset > 300 ? -offset * 0.7 : tall ? -offset + 25 : 18;
       const radius =
         {
           "بيضاوية بيضاء بحد داكن": 75,

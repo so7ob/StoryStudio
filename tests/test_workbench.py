@@ -246,6 +246,26 @@ class Workbench(unittest.TestCase):
         self.assertEqual(d["timeline"]["audio"][0]["out"], times[1])
         self.assertTrue(all(x["version"] == 2 for x in s["info"]["receipts"]))
 
+    def test_keep_clauses_intact(self):
+        for line, second in [
+            (
+                "تِذكروا؟ كيف يتغيّر ما نراه حين نتذكّر من كان هنا؟",
+                "حين نتذكّر من كان هنا؟",
+            ),
+            ("وعد عامر طفلًا أن يحفظ له دوره عند صنبور الماء", "عند صنبور الماء"),
+        ]:
+            self.assertEqual(groups(line)[-1], second)
+        for count in range(1, 90):
+            line = " ".join(["سطر"] * count)
+            for limit in (1, 2, 6, 9):
+                blocks = groups(line, limit)
+                self.assertEqual(" ".join(blocks), line)
+                self.assertTrue(all(len(x.split()) <= limit for x in blocks))
+                if count > limit >= 6:
+                    self.assertTrue(all(len(x.split()) >= 3 for x in blocks))
+        with self.assertRaises(ValueError):
+            groups("نص", 0)
+
     def test_all_rhythms_preserve_words(self):
         for key in RHYTHMS:
             s = self.create(rhythm_mode=key, verbatim=True)

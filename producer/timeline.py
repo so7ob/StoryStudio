@@ -92,20 +92,105 @@ def timing5(lines, slots, e, b):
     return [a + b for a, b in zip(floors, allocate(remain, weights), strict=True)], True
 
 
+LEADS = frozenset(
+    [
+        "حين",
+        "حتى",
+        "ثم",
+        "عند",
+        "عندما",
+        "بينما",
+        "لكن",
+        "فاذا",
+        "فإذا",
+        "كي",
+        "لأن",
+        "قبل",
+        "بعد",
+        "فلم",
+        "على",
+        "إلى",
+        "فوق",
+        "تحت",
+        "أمام",
+        "خلف",
+        "منذ",
+    ]
+)
+ATTACHED = frozenset(
+    [
+        "من",
+        "لا",
+        "لم",
+        "أن",
+        "إن",
+        "حين",
+        "ثم",
+        "عند",
+        "قبل",
+        "بعد",
+        "في",
+        "على",
+        "إلى",
+        "فوق",
+        "مع",
+        "كل",
+        "بين",
+        "يا",
+        "كيف",
+        "ما",
+        "كان",
+        "قد",
+        "سوف",
+        "هل",
+        "لن",
+        "حتى",
+        "أو",
+    ]
+)
+
+
 def groups(text, limit=9):
-    # Prefer pauses. Keep attached Arabic marks and fragments intact.
+    """Split on pauses or a balanced clause boundary, never leave a forced one-word tail."""
+    if limit < 1:
+        raise ValueError("حدّ العبارات غير صالح.")
+    words = text.split()
+    if limit == 1:
+        return words
     chunks = []
-    current = []
-    for word in text.split():
-        if current and len(current) >= limit:
-            chunks.append(" ".join(current))
-            current = []
-        current.append(word)
-        if word.endswith(("؟", ".", "!", "،", "؛", "…")) and len(current) >= 3:
-            chunks.append(" ".join(current))
-            current = []
-    if current:
-        chunks.append(" ".join(current))
+    start = 0
+    while start < len(words):
+        left = len(words) - start
+        take = min(limit, left)
+        # Keep audible punctuation together. Short last words stay in their clause.
+        pause = next(
+            (
+                k
+                for k in range(3, take + 1)
+                if words[start + k - 1].endswith(("؟", ".", "!", "،", "؛", "…"))
+                and left - k >= 2
+            ),
+            None,
+        )
+        if pause:
+            take = pause
+        elif left > limit:
+            minimum = min(3, limit // 2)
+            maximum = min(limit, left - minimum)
+            target = left / ((left + limit - 1) // limit)
+
+            def cost(k, start=start, target=target):
+                before = words[start + k - 1]
+                after = words[start + k]
+                return (
+                    (6 if before in ATTACHED else 0)
+                    - (4 if after in LEADS else 0)
+                    + abs(k - target)
+                )
+
+            take = min(range(max(1, minimum), maximum + 1), key=cost)
+        chunks.append(" ".join(words[start : start + take]))
+        start += take
     return chunks
 
 
