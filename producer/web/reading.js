@@ -1,7 +1,7 @@
 "use strict";
 
 function addStoryLab() {
-  const library = opts.rehearsals;
+  const library = [...opts.rehearsals, ...opts.trials];
   const names = { sound: "الرنين", promise: "الرغيف", clue: "المفتاح" };
   $("caseChoice").innerHTML =
     '<option value="">اختر طلبًا لتجربته</option>' +

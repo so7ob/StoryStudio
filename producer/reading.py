@@ -21,7 +21,7 @@ SIGNALS = {
         (3, r"هد[او]ء|سكون|ينتظر|انتظر"),
     ),
     "promise": (
-        (6, r"وعد|عهد|امانة|مؤتمن|اتفاق|محجوز|ائتمن|حلف"),
+        (6, r"\b(?:[وفب]?وعد|الوعد|عهد)|امانة|مؤتمن|اتفاق|محجوز|ائتمن|حلف"),
         (
             4,
             r"اغرا|يرشي|اضعاف|ضعف(?:ي|ان)? (?:ال)?(?:ثمن|اجر|سعر)|ربح|مقابل المال|مبلغا|صفقة",
@@ -29,7 +29,10 @@ SIGNALS = {
         (2, r"يتردد|تردد|يختار|تختار|يقرر|تقرر|اختيار|يفاضل|حار بين|محتار"),
     ),
     "repeat": (
-        (6, r"مرات|مرتين|المرة|يكرر|تكرر|يتكرر|مرار|يعيد المحاولة|العادة نفسها"),
+        (
+            6,
+            r"مرات|مرتين|المرة|يكرر|تكرر|يتكرر|مرار|يعيد المحاولة|العادة نفسها|كل صباح|كل مساء|كل يوم",
+        ),
         (2, r"من جديد|مجددا|مرة اخري|كلما"),
     ),
     "memory": (
@@ -78,7 +81,7 @@ SIGNALS = {
     "repair": (
         (
             5,
-            r"مكسور|ممزق|انكسر|صلح|رتق|عطل|اتلف|ينقذ|تنقذ|رمم|يخيط|تخيط|كسر|اصلاح|زرع|يزرع|تنمو|ينمو|تزرع|يصلح|ترمم|يحيي|تصنع|يصنع",
+            r"مكسور|ممزق|انكسر|صلح|رتق|عطل|اتلف|ينقذ|تنقذ|رمم|يخيط|تخيط|كسر|اصلاح|زرع|يزرع|تنمو|ينمو|تزرع|يصلح|ترمم|تصنع|يصنع",
         ),
         (2, r"محاولة|يصمد|يحاول|يحاولون|تحاول|تبني|يبني"),
     ),
@@ -92,7 +95,7 @@ SIGNALS = {
     "secret": (
         (
             4,
-            r"خفي|يخبا|تخبا|غامض|سر\b|خبا|يخفي|تخفي|اختفي|مجهول|حيرة|غامضة|غموض|لغز|يكتشف|تكتشف|اكتشف|رسالة بلا",
+            r"لم تجد (?:فيه|فيها) اي|مثقوب|خفي|يخبا|تخبا|غامض|سر\b|خبا|يخفي|تخفي|اختفي|مجهول|حيرة|غامضة|غموض|لغز|يكتشف|تكتشف|اكتشف|رسالة بلا",
         ),
     ),
 }
@@ -110,7 +113,7 @@ STOP = set(
     ).split()
 )
 # Semantic types, never topic- or title-to-treatment lookup.
-OBJECTS = r"جرس|مفتاح|رغيف|خاتم|رقعة|رقعه|سلة|زجاجة|قنينة|مرآة|مراة|ساعة|صندوق|جرار|جرة|ستارة|قميص|دفتر|صورة|خريطة|عربة|حذاء|مقعد|كرسي|طائرة|بطاقة|منديل|شال|كتاب|رسالة|شجرة|مصباح|زر|كبريت|حبل|نافذة|ضوء|شمعة|قارب|جسر|دلو|حقيبة|امانة|حجر|ورقة|شريط|لعبة|طرد|قلم|وشاح|سوار|قبعة|مسمار|ثوب|مرايا|برعم|زهرة|بذرة|سفينة|منارة|كوب|قطرة|كيس|جناح|شمعة|قطار|مركب|بئر|سجادة|باب|دراجة|راديو|مذياع|هاتف|جدار|سقف|سراج|حقيبة|جناح|رداء|حافلة|خروف|شباك|مزهرية|قدر|تمرة|شتلة|عصفور|ظل|خيط|لوحة|نافورة|نبتة|وشم|قماش|مطرقة|عصا|حجر|حليب|نقش|حافظة|مظلة|دمية|مرساة|دمعة|قمح|صحن|حقل|ماء|واد|طريق|بركة|مصعد|نافذة|كعكة|نظارة|جبل|مركبة|مذكرة|مطر|جريدة|سور|نافذة"
+OBJECTS = r"شراع|مجداف|قمرية|قمريه|سجادة|صفارة|قنينة|دور|لوح|منديل|محراث|حافلة|قطار|رمانة|لوح|مصباح|قفص|جرس|مفتاح|رغيف|خاتم|رقعة|رقعه|سلة|زجاجة|قنينة|مرآة|مراة|ساعة|صندوق|جرار|جرة|ستارة|قميص|دفتر|صورة|خريطة|عربة|حذاء|مقعد|كرسي|طائرة|بطاقة|منديل|شال|كتاب|رسالة|شجرة|مصباح|زر|كبريت|حبل|نافذة|ضوء|شمعة|قارب|جسر|دلو|حقيبة|امانة|حجر|ورقة|شريط|لعبة|طرد|قلم|وشاح|سوار|قبعة|مسمار|ثوب|مرايا|برعم|زهرة|بذرة|سفينة|منارة|كوب|قطرة|كيس|جناح|شمعة|قطار|مركب|بئر|سجادة|باب|دراجة|راديو|مذياع|هاتف|جدار|سقف|سراج|حقيبة|جناح|رداء|حافلة|خروف|شباك|مزهرية|قدر|تمرة|شتلة|عصفور|ظل|خيط|لوحة|نافورة|نبتة|وشم|قماش|مطرقة|عصا|حجر|حليب|نقش|حافظة|مظلة|دمية|مرساة|دمعة|قمح|صحن|حقل|ماء|واد|طريق|بركة|مصعد|نافذة|كعكة|نظارة|جبل|مركبة|مذكرة|مطر|جريدة|سور|نافذة"
 OBJECT = re.compile(
     r"^(?:[وفبلك]?ال|[وفبلك]?)(" + OBJECTS + r")(?:ه|ها|هم|ا|ي|ين|ان)?$"
 )
@@ -118,7 +121,7 @@ PEOPLE = re.compile(
     r"^(?:ال)?(?:حارس|راعي|[خح]باز|صانع|مزارع|معلم|طفل|جار|تاجر|بنت|طفلة|بائع|خياط|نجار|جدة|بحار|جد|بائع|عامل|سائق|مدرس|مهندس|طبيب|حداد|ساعي|فتاة|امرأة|ولد|رجل|فتى|رسام|امراة|فتي|صبي|فتاة|فتاه|طالب|صياد|ام|اب|صاحب|صانع|طباخ|بقال|خزاف|صائغ|خادمة|فتاة|شرطي|تلميذ)ة?$"
 )
 VERB = re.compile(
-    r"^(?:ابحر|اراد|اصرت|اصر|سمع|وجد|حمل|شاهد|تجر|يجر|انتظر|ارتدي|انتظرت|جلس|رفض|خب[اأ]|طلب|عثر|قام|خرج|حاول|وعد|اخذ|اعاد|نهض|فتح|يجد|راي|عاد|عاتب|تمشي|يعثر|تعثر|يلمح|تلمح|قال|تقرع|يقرع|تطرق|يطرق|تحمل|يحمل|ترسم|يرسم|وقفت|يبحث|تبحث|تجد|درس|وقف|تريد|يريد|زرع|لعب|لاحظ|ركض|اسرع|فقد|يقرر|قررت|قرر|راي|سمح|اخذ|ارتدت|تلتقط|يحتفظ|يركب|تخفي|يخفي|تكتب|يكتب|نام|يستيقظ|استيقظ|فوجئ|يفتح|ترفع|اخفي|اختار|يسال|اصبح|تمزق|حلم|بدا|اعطي|يحاول|تدخل|ركب|يستعد)(?:ت|تْ)?$"
+    r"^(?:تنفض|ينفض|ينتظر|وضع|وضعت|ناول|ناولت|وقفت|نهض|نزل|نزلت|سار|سارت|توقفت|جلس|رسمت|ترسم|ابحر|اراد|اصرت|اصر|سمع|وجد|حمل|شاهد|تجر|يجر|انتظر|ارتدي|انتظرت|جلس|رفض|خب[اأ]|طلب|عثر|قام|خرج|حاول|وعد|اخذ|اعاد|نهض|فتح|يجد|راي|عاد|عاتب|تمشي|يعثر|تعثر|يلمح|تلمح|قال|تقرع|يقرع|تطرق|يطرق|تحمل|يحمل|ترسم|يرسم|وقفت|يبحث|تبحث|تجد|درس|وقف|تريد|يريد|زرع|لعب|لاحظ|ركض|اسرع|فقد|يقرر|قررت|قرر|راي|سمح|اخذ|ارتدت|تلتقط|يحتفظ|يركب|تخفي|يخفي|تكتب|يكتب|نام|يستيقظ|استيقظ|فوجئ|يفتح|ترفع|اخفي|اختار|يسال|اصبح|تمزق|حلم|بدا|اعطي|يحاول|تدخل|ركب|يستعد)(?:ت|تْ)?$"
 )
 
 
@@ -126,6 +129,14 @@ def units(b):
     """Unmodified pieces of the owner's synopsis, in order. Never use a goal as a plot fact."""
     parts = []
     for field in ("idea" if b["idea"] else "topic", "turn"):
+        if field == "idea" and b.get("verbatim"):
+            # The owner controls paragraph boundaries. Keep internal punctuation verbatim.
+            parts.extend(
+                {"field": field, "text": t}
+                for t in re.split(r"(?<=[.!؟])\s+|\s*\|\s*", b[field])
+                if t
+            )
+            continue
         for a in re.split(BREAKS, b[field]):
             value = a.strip(" -")
             if value:
@@ -148,8 +159,21 @@ def tokens(text):
 def anchor(text, hero):
     """Prefer a photographed prop in the premise, never a noun from the ending."""
     candidates = WORD.findall(text)
+    # A directly held or transported object outranks the setting of the action.
+    held = re.search(
+        r"(?:يحمل|تحمل|تمسك|يمسك|بيده|بيدها|يحفظ له|تحفظ له)\s+(?:[ء-ي]+\s+)?([ء-ي\u064b-\u065f]+)",
+        text,
+    )
+    if held:
+        for noun in WORD.findall(held[0])[1:]:
+            if noun != hero and OBJECT.fullmatch(fold(noun)):
+                return noun
     for word in candidates:
-        if OBJECT.fullmatch(fold(word)) and word != hero:
+        if (
+            OBJECT.fullmatch(fold(word))
+            and word != hero
+            and fold(word) not in {"الدوران"}
+        ):
             return word
     for word in candidates:
         if (
@@ -189,6 +213,9 @@ def protagonist(text):
 
 def signals(parts):
     text = fold(" ".join(p["text"] for p in parts))
+    # Keep the name يحيى distinct from the inflected verb يحيي.
+    if "يحيى" in " ".join(p["text"] for p in parts):
+        text = re.sub(r"\bيحيي\b", "", text)
     scores = Counter()
     hits = {}
     for key, pairs in SIGNALS.items():
@@ -197,6 +224,13 @@ def signals(parts):
             if m:
                 scores[key] += weight
                 hits.setdefault(key, m[0])
+    if hits.get("journey") in ("مسافة", "مسافه") and re.search(
+        "اطول|اقصر|اكبر|اضيق|اوسع", text
+    ):
+        scores.pop("journey", None)
+        scores["reversal"] += 6
+    if scores["repeat"] >= 6 and re.search("كل (?:صباح|مساء|يوم)", text):
+        scores["repeat"] += 2
     if scores.get("absence", 0) < 9:
         scores.pop("absence", None)
     else:
@@ -213,6 +247,23 @@ def pivot(parts, method):
         return None
     if parts[-1]["field"] == "turn":
         return next(k for k, x in enumerate(parts) if x["field"] == "turn")
+    if method == "reversal" and re.match("كان|كانت|اتضح", fold(parts[-1]["text"])):
+        return n - 1
+    if method == "secret" and re.match(
+        r"^(?:عندها|فاذا|حتي|حينها|و?ثم|ظهر)", fold(parts[-1]["text"])
+    ):
+        return n - 1
+    if n >= 9:
+        decisive = [
+            j
+            for j, x in enumerate(parts)
+            if j >= n * 0.68
+            and re.search(
+                "اكتشف|انكشف|اتضح|تبين|فاذا|اخيرا|ظهرت|عرفت|انفتح|وجدت|انفرج",
+                fold(x["text"]),
+            )
+        ]
+        return decisive[-1] if decisive else n - 1
     if method == "repair" and n > 3:
         for k, p in enumerate(parts[2:], 2):
             if re.search(
@@ -222,6 +273,10 @@ def pivot(parts, method):
                 return k
     if method == "clue":
         for k, p in enumerate(parts[1:], 1):
+            if k < n - 1 and re.search(
+                r"(?:طلب|سال|يطلب|اختبر).*(?:وصف|علامة|اثبات)", fold(p["text"])
+            ):
+                continue
             if re.search(r"وصف|علامة|اثبت|برهن|بصمة", fold(p["text"])):
                 return k
     marks = [
@@ -282,6 +337,16 @@ def read_request(b, info):
     if not b["motif"] and prop and prop in lead:
         prop = ""
     cut = pivot(parts, key) if fiction else None
+    if fiction and len(parts) >= 9:
+        from .sequence import actors, motif
+
+        prefix = parts[:cut]
+        names = actors(prefix)
+        early = " ".join(x["text"] for x in prefix[:4])
+        if not b["lead"] and not lead:
+            lead = next((name for name in names if name in early), "")
+        if not b["motif"] and (not prop or not OBJECT.fullmatch(fold(prop))):
+            prop = motif(prefix, lead) or prop
     prompt = compact(parts, cut)
     pressure = next(
         (x["text"] for x in parts[1:cut] if FRICTION.search(fold(x["text"]))), ""

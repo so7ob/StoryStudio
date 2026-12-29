@@ -198,7 +198,7 @@ def brief(data):
 
     topic = field("topic", 240)
     if not topic:
-        candidate = field("idea", 600) or field("goal")
+        candidate = field("idea", 18000) or field("goal")
         topic = " ".join(candidate.split()[:12])[:200]
     if (
         len(normalized(topic)) < 3
@@ -265,6 +265,9 @@ def scope(b):
                 "motif",
                 "feel_from",
                 "feel_to",
+                "protected",
+                "location_note",
+                "voice_note",
             )
         )
     )

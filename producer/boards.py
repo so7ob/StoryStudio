@@ -3,11 +3,16 @@
 import re
 from copy import deepcopy
 
+from .concepts import arcs, pitch
 from .creative import short
 from .direction import GESTURES
 from .exploration import dimensions, explore
+from .performance import bible, stage_cast
+from .permissions import authority_report
 from .planning import allocate
 from .reading import fold, tokens
+from .sequence import actors, shot
+from .timeline import timing5, tracks
 from .treatments import METHODS
 
 # Stable interchange keys. Labels are returned once in /api/options.
@@ -166,6 +171,43 @@ def show_host(p, stage):
     return stage in (0, 6)
 
 
+def mapped_layout(i, b):
+    parts = i["reading"]["parts"]
+    count = len(parts)
+    n = i["estimates"]["panels"]
+    opening = int(
+        not b["verbatim"] and b["presentation"]["opening"] == "سؤال" and n > count
+    )
+    available = n - opening
+    pivot = i["reading"]["pivot"]
+    groups = [[] for _ in range(n)]
+    if pivot and available > 1:
+        pre = max(1, min(available - 1, round(available * pivot / count)))
+        cut = opening + pre
+        for index in range(count):
+            if index < pivot:
+                j = opening + (index * pre) // pivot
+            else:
+                j = cut + ((index - pivot) * (n - cut)) // (count - pivot)
+            groups[j].append(index)
+    else:
+        cut = n - 1
+        for index in range(count):
+            groups[opening + (index * available) // count].append(index)
+    slots = []
+    for k in range(n):
+        if k < opening:
+            role = 0
+        elif k < cut:
+            role = 1 + min(3, 4 * (k - opening) // max(1, cut - opening))
+        elif k == cut:
+            role = 5
+        else:
+            role = 6
+        slots.append(role)
+    return slots, groups, cut
+
+
 def layout(i):
     """Allocate an ordered set of source segments, never invent a filler event."""
     r = i["reading"]
@@ -235,7 +277,7 @@ def timed(lines, slots, e):
 
 def spaces(text):
     m = re.search(
-        r"(?:خلف |عند |في |من |فوق |إلى )((?:باب |بيت |سوق |فناء )?(?:الدكان|الحانوت|السوق|المدرسة|الوادي|البيت|الشارع|القرية|المدرجات|الطريق|الساحة|المجلس|المنزل|الفصل|السفينة|المطبخ|البحر|المزرعة|النافذة|الميناء))",
+        r"(?:خلف |عند |في |من |فوق |إلى )((?:باب |بيت |سوق |فناء )?(?:الدكان|الحانوت|السوق|المدرسة|الوادي|البيت|الشارع|القرية|المدرجات|الطريق|الساحة|المجلس|المنزل|الفصل|السفينة|المطبخ|البحر|المزرعة|النافذة|الميناء|الحافلة|المرفأ|الدار|السطح|الطاحونة|الساقية|القناة|الشجرة|الجدار|المنعطف|الحوض))",
         text,
     )
     return m[1] if m else "لم يحدّد الموجز موضعًا واضحًا"
@@ -273,7 +315,7 @@ def show_action(r, opt, j, excerpt):
             cue = "اسمع الوصف كاملًا أولًا، ثم قرّب أسفل الحلقة لتختبر التطابق قبل حركة التسليم."
         return (excerpt + " — " if excerpt else "") + cue
     prompts = MIDDLE.get(
-        r["method"], ("ثبّت محور الحركة.", m.start, m.wait, opt["hold"])
+        r["method"], ("حافظ على محور الحركة.", m.start, m.wait, opt["hold"])
     )
     cue = prompts[j - 1]
     if j == 4 and opt["key"] != "adaptive":
@@ -281,11 +323,26 @@ def show_action(r, opt, j, excerpt):
     return (excerpt + " — " if excerpt else "") + cue
 
 
+def enrich(s, d):
+    if not d.get("boards"):
+        return d
+    cast = stage_cast(s, d)
+    d["cast"] = cast
+    d["bible"] = bible(s, d, cast)
+    d["arcs"] = arcs(s["info"]["reading"], d["boards"])
+    d["timeline"] = tracks(s, d)
+    if d["model_pass"] and d["model_pass"]["accepted"]:
+        for cut, board in zip(d["timeline"]["cuts"], d["boards"], strict=True):
+            cut["size"] = board["size"]
+    return d
+
+
 def build(s):
     i, b = s["info"], s["brief"]
     e, r, p = i["estimates"], i["reading"], b["presentation"]
     d = {
-        "revision": 4,
+        "revision": 5,
+        "authority": authority_report(s),
         "axes": dimensions(s),
         "boards": [],
         "checks": [],
@@ -299,7 +356,14 @@ def build(s):
         d["reason"] = "تظل اللوحات فارغة حتى ثبوت الوقائع. العنوان سؤال للتحقيق."
         return d
     d["exploration"] = explore(s)
-    opt = d["exploration"]["chosen"]
+    d["concepts"] = pitch(s)
+    opt = d["exploration"]["chosen"].copy()
+    concept = d["concepts"]["selected"]
+    if b["method_code"]:
+        opt["start"] = concept["start"] + " " + short(r["premise"], 78)
+        opt["hold"] = concept["hold"]
+        opt["close"] = concept["close"]
+    d["selected_name"] = concept["name"]
     n = e["panels"]
     parts = r["parts"]
     # Owners can plan very large budgets. Never fill an arbitrary target with cloned drawings.
@@ -309,16 +373,20 @@ def build(s):
             reason="عدد اللوحات يتجاوز ما تسمح به تفاصيل الموجز في هذا الإصدار. أضف أحداثًا أو جرّب التقدير المتكيّف. الحد التقني ٢٤٠ لوحة.",
         )
         return d
-    slots, groups, reveal = layout(i)
+    long = len(parts) >= 9 or b["verbatim"]
+    players = actors(parts) if long else []
+    slots, groups, reveal = mapped_layout(i, b) if long else layout(i)
+    d["ordered"] = long
     d["reveal"] = reveal + 1 if r["pivot"] else None
     silent = p["voice"] == "صامت"
-    excerpts = ["، ".join(parts[a]["text"] for a in g) for g in groups]
+    sep = " " if b["verbatim"] else "، "
+    excerpts = [sep.join(parts[a]["text"] for a in g) for g in groups]
     lines = excerpts.copy()
     if slots[0] == 0 and not groups[0]:
         lines[0] = r["preview"]
     if silent:
         lines = [""] * n
-    times, ok = timed(lines, slots, e)
+    times, ok = timing5(lines, slots, e, b)
     d["time_feasible"] = ok
     now = 0
     for ix, (stage, g, line, excerpt, ms) in enumerate(
@@ -381,6 +449,51 @@ def build(s):
             )
         if stage == 3 and r["method"] == "promise" and not excerpt:
             action = "تثبت الكاميرا على ما وُعد به. يتأخر الجواب لحظة كاملة."
+        if long:
+            base = excerpt or next(
+                (x for x in reversed(excerpts[:ix]) if x), r["premise"]
+            )
+            # Use the current segment at each cut; don't repeat the climax in every closing scene.
+            subject = short(base, 100)
+            focus = subject if excerpt else "تلقّي أثر الحركة السابقة"
+            lead = r["lead"] or "الشخصية الواردة في النص"
+            treatment = shot(base, stage, concept, players)
+            role_hint = treatment["direction"]
+            if excerpt:
+                focus = treatment["focus"]
+                prop = treatment["prop"] or "لا تفصيل مستقل في السطر"
+                lead = treatment["who"] or "وفق مرجع الضمير في المقطع"
+            hidden = (
+                "أي نتيجة تتجاوز السطر"
+                if ix >= reveal
+                else "سبب التحول المؤجل إلى لوحة الكشف"
+            )
+
+            if not excerpt:
+                role_hint = (
+                    opt["start"]
+                    if stage == 0
+                    else (
+                        "انتظر استجابة العين إلى " + subject
+                        if slots[ix - 1] != stage
+                        else "استعد طرف الحركة في «" + subject + "» من زاوية مقابلة"
+                    )
+                )
+            action = (excerpt + " — " if excerpt else "") + role_hint
+            location = spaces(base)
+            if location.startswith("لم يحد") and ix:
+                location = d["boards"][-1]["location"]
+        elif b["method_code"] and stage in (3, 4, 6):
+            action = (excerpt + " — " if excerpt else "") + (
+                concept["hold"]
+                if stage == 4
+                else concept["close"]
+                if stage == 6
+                else opt["hold"]
+                + " راقب اتجاه «"
+                + short(r["lead"] or r["prop"], 35)
+                + "»."
+            )
         sound = "دون مؤثر"
         if (
             not silent
@@ -457,6 +570,7 @@ def build(s):
         }
         d["boards"].append(card)
         now += ms
+    enrich(s, d)
     inspect(s, d)
     return d
 
@@ -484,9 +598,10 @@ def inspect(s, d):
     edited = {e["id"] for e in d["edits"]}
     if d["reveal"]:
         for c in boards[: d["reveal"] - 1]:
-            public = " ".join(
-                c[k] for k in ("text", "bubble", "action", "focus", "gesture", "effect")
-            )
+            # Camera metadata is not part of the projected image. Scan the actual rendering proposal.
+            public = " ".join(c[k] for k in ("text", "bubble", "action", "effect"))
+            if c["id"] in edited:
+                public += " " + c["focus"] + " " + c["gesture"]
             hit = {w for w in new & set(tokens(public)) if len(w) > 2}
             if (
                 hit
@@ -516,7 +631,9 @@ def inspect(s, d):
             if p["voice"] == "صامت":
                 expected = ""
             elif c["refs"]:
-                expected = "، ".join(r["parts"][k - 1]["text"] for k in c["refs"])
+                expected = (" " if s["brief"]["verbatim"] else "، ").join(
+                    r["parts"][k - 1]["text"] for k in c["refs"]
+                )
             else:
                 expected = (
                     r["preview"] if c["order"] == 1 and c["scene"] == "S01" else ""
@@ -635,7 +752,7 @@ def amend(s, data):
     )
     c["action"] = value.strip()
     c["why"] = "تصحيح المالك. " + why.strip()
-    return inspect(s, d)
+    return inspect(s, enrich(s, d))
 
 
 def shot_request(s):
@@ -647,7 +764,10 @@ def shot_request(s):
         or not i["reading"]["is_fiction"]
         or b["fiction_reader"] != "auto"
         or b["framing"] == "local"
-        or not 1 <= len(d["boards"]) <= 12
+        or b["model_policy"] == "rules"
+        or b["max_local_calls"] < 2
+        or b["authority"]["composition"] == "lock"
+        or not d["boards"]
     ):
         return None
     panels = []
@@ -711,5 +831,5 @@ def apply_shots(s, request, result, started, finished):
             c.update(size=size, angle=angle)
             if c["scene"] != "S06":
                 c["focus"] = focus
-        inspect(s, d)
+        inspect(s, enrich(s, d))
     return valid

@@ -12,6 +12,7 @@ from pathlib import Path
 from ziydia_live.core import ROOT, Access, Failure
 
 from .boards import FIELDS
+from .concepts import RECIPES
 from .controls import inspect_draft, options
 from .direction import GESTURES
 from .knowledge import catalog
@@ -19,6 +20,8 @@ from .manager import Conflict, Manager
 from .mandate import register
 from .mastery import BLOCKERS, CONDITIONS
 from .mastery import WEIGHTS as MASTERY
+from .performance import MOTIONS, REFERENCE
+from .permissions import catalog5
 from .spec import AGENTS, AUDIENCES, CATEGORIES, LANGUAGES, MODES, STYLES
 
 WEB = Path(__file__).parent / "web"
@@ -29,10 +32,41 @@ MIME = {
     ".svg": "image/svg+xml",
     ".webp": "image/webp",
 }
+SAMPLES = WEB.with_name("samples")
+TRIALS = [
+    [f"studio-{j}", {**b, "model_policy": "compare", "hosting": "reference"}]
+    for j, b in enumerate(
+        json.loads((SAMPLES / "eight.json").read_text(encoding="utf8")), 1
+    )
+]
+TRIALS.append(
+    [
+        "canal",
+        {
+            "topic": "رنّة الفجر",
+            "idea": (SAMPLES / "canal.txt").read_text(encoding="utf8").strip(),
+            "goal": "من الحيرة إلى الفهم",
+            "categories": ["fiction"],
+            "hosting": "reference",
+            "rhythm_mode": "suspense",
+            "duration_mode": "reference",
+            "panels": 75,
+            "panel_mode": "fixed",
+            "verbatim": True,
+        },
+    ]
+)
 OPTIONS = {
+    "trials": TRIALS,
     **options(),
     "knowledge": catalog(),
     "gestures": GESTURES,
+    "studio5": {
+        **catalog5(),
+        "recipes": [x[0] for x in RECIPES],
+        "gestures": MOTIONS,
+        "reference": REFERENCE,
+    },
     "director": {
         "fields": FIELDS,
         "weights": MASTERY,
@@ -167,7 +201,12 @@ def main():
     parser.add_argument(
         "--model", type=Path, help="Local Qwen Instruct GGUF (optional)"
     )
+    parser.add_argument(
+        "--shots-model", type=Path, help="Optional local GGUF for framing, with --model"
+    )
     args = parser.parse_args()
+    if args.shots_model and not args.model:
+        parser.error("--shots-model requires --model")
     if not 0 <= args.port <= 65535:
         parser.error("Invalid port")
     root = ROOT / "work"
@@ -178,7 +217,10 @@ def main():
                 from .local import LocalAdvisor
 
                 advisor = LocalAdvisor(args.model.resolve(strict=True))
-            with server(Manager(root, advisor), args.port) as httpd:
+            camera = advisor
+            if args.shots_model and not args.shots_model.samefile(args.model):
+                camera = LocalAdvisor(args.shots_model.resolve(strict=True))
+            with server(Manager(root, advisor, camera), args.port) as httpd:
                 url = f"http://127.0.0.1:{httpd.server_port}/"
                 print(f"StoryStudio A01 | {url}   (Ctrl+C to exit)", flush=True)
                 if not args.no_open:

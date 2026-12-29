@@ -57,6 +57,12 @@ def hook(r, m):
         )
         return f"ما سرّ ال{sound}{where}؟" if where else f"ما سرّ ال{sound} عند {detail}؟"
     if key == "promise":
+        if re.search(r"الدور|دوره|الصف|دور[ًا]?", title):
+            return (
+                "ماذا يبقى من الوعد حين يطلب الصديق أن يسبق غيره؟"
+                if "صديق" in r["pressure"]
+                else "كيف يُحفظ حقّ الغائب حين يحين دوره؟"
+            )
         if re.search("ضعف|ثمن|مال|سعر|عرض", fold(r["pressure"])):
             return f"إذا تغيّر ثمن {detail}، فهل يتغيّر الوعد؟"
         return f"بين {detail} والوعد، ما الذي سيحسم القرار؟"
@@ -75,6 +81,17 @@ def hook(r, m):
             else f"أيّ علامة على {detail} تكشف صاحبها؟"
         )
     if key == "absence":
+        if len(r["parts"]) >= 9:
+            expected = next(
+                (
+                    x["text"]
+                    for x in r["parts"][:4]
+                    if re.search("عادة|اعتاد|تتكرر|كل يوم|كل صباح", x["text"])
+                ),
+                "",
+            )
+            if expected:
+                return f"ما الذي تغيّر هذه المرّة في «{short(title, 48)}»؟"
         if "جرس" in detail:
             return "كيف نعرف أن الوقت حان إذا لم يرنّ الجرس؟"
         return f"ما الإشارة التي ننتظرها عند {detail}؟"
@@ -89,6 +106,8 @@ def hook(r, m):
     if key == "repeat":
         return f"لماذا تتكرّر المشكلة مع {detail} في كل محاولة؟"
     if key == "memory":
+        if re.search(r"بقعة|لون|ضوء|قمرية", title):
+            return "كيف يتغيّر ما نراه حين نتذكّر من كان هنا؟"
         return (
             f"كيف يتغيّر معنى {detail} نفسه بين الأمس واليوم؟"
             if not detail.endswith("ة")
@@ -99,8 +118,16 @@ def hook(r, m):
     if key == "race":
         actor = f"أمام {r['lead']}" if r["lead"] else "أمامنا"
         return f"كم بقي من الوقت {actor}؟ راقبوا {detail}."
+    if key == "action" and "يحمل" in title:
+        return "هل يتّسع المكان لما نحمله؟"
     if key == "repair":
         return f"ما أوّل علامة على تغيّر حال {detail}؟"
+    if key == "secret" and "رسالة" in detail:
+        return (
+            "كيف تُقرأ رسالة بلا كلمات؟"
+            if re.search("حرف|كلمة|بيضاء", r["pressure"])
+            else "أين تختبئ الإجابة في الرسالة؟"
+        )
     if key == "secret":
         return f"أيّ تفصيل فاتنا حين نظرنا إلى {detail}؟"
     if key == "gesture":
@@ -171,7 +198,7 @@ def working_limits(b, info):
 
 def first_line(b, question, key):
     """A performance test only, excluded from story text and from factual paths."""
-    if b["presentation"]["voice"] == "صامت":
+    if b["presentation"]["voice"] == "صامت" or b.get("verbatim"):
         return ""
     dialect = b["language"]
     if (
@@ -240,7 +267,7 @@ def stage_opening(r):
         "clue": f"احتفظ بالحجم نفسه عند العودة إلى {prop} كي يسهل اختبار الوصف.",
         "repeat": f"ثبّت نقطة انطلاق {prop} في ذاكرة المشاهد قبل تكرار الحركة.",
         "memory": f"اجعل {prop} نقطة التقاء الزمنين.",
-        "repair": f"اقترب من الجزء المتضرر في {prop} بقدر ما يراه {actor}.",
+        "repair": f"اقترب من الجزء المتضرر في {prop} من زاوية نظر {actor}.",
         "journey": f"دع العين تنتقل من {prop} إلى المسافة الباقية أمام {actor}.",
         "reversal": f"حدّد موقع {prop} من الحافة حتى نستعيده عند العودة.",
         "race": f"اجعل {prop} مرجعًا يقيس به المشاهد مقدار التقدّم.",
@@ -541,9 +568,14 @@ def check_grounding(s):
             )
         ):
             return False
-        if r["lead"] and r["lead"] not in (b["lead"] or r["premise"]):
+        early = (
+            " ".join(x["text"] for x in r["parts"][:4])
+            if len(r["parts"]) >= 9
+            else r["premise"]
+        )
+        if r["lead"] and r["lead"] not in (b["lead"] or early):
             return False
-        if r["prop"] and r["prop"] not in (b["motif"] or r["premise"]):
+        if r["prop"] and r["prop"] not in (b["motif"] or early):
             return False
     if r.get("advice"):
         from .reading_model import accepted, request_for

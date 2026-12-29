@@ -226,6 +226,13 @@ def estimate(b, info):
             "الصوت صامت مع اختيار يعتمد على المنطوق. راجع الصوت والفقاعات والمدة."
         )
     target = max(1, round(seconds * per_min / 60))
+    if (
+        info["route"] == "fiction"
+        and len(info["reading"]["parts"]) >= 9
+        and b["panel_mode"] == "auto"
+    ):
+        target = len(info["reading"]["parts"]) + (0 if b["verbatim"] else 1)
+        reasons.append("تتبّع المقاطع الطويلة بالترتيب مع حجز لوحة لكل وحدة صريحة.")
     lower, upper = 1, 20000
     if b["panel_mode"] == "range":
         lower, upper = b["panel_min"], b["panel_max"]
@@ -507,11 +514,14 @@ def editorial(b, info):
 
 
 def prepare(s):
+    from .permissions import limits
+
     b, info = s["brief"], s["info"]
     research(b, info)
     start_reading(b, info)
     estimate(b, info)
     working_limits(b, info)
+    limits(b, info)
     editorial(b, info)
     s["quality"]["target"] = THRESHOLDS.get(b["quality_level"], b["target_score"])
     s["quality"]["level"] = b["quality_level"]

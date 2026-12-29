@@ -1,0 +1,154 @@
+.workbench {
+  margin-block: 1.25rem;
+  overflow-wrap: anywhere;
+}
+.wTitle,
+.status5,
+.buttons5,
+.legend5 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.wTitle h3 {
+  margin: 0 0 10px;
+}
+.wTitle a {
+  color: var(--jade);
+  font-weight: 700;
+}
+.wMore {
+  padding-block: 14px;
+  border-top: 1px solid var(--line);
+}
+.wMore summary {
+  color: var(--jade);
+  cursor: pointer;
+  font-weight: 700;
+}
+.wMore[open] summary {
+  margin-bottom: 12px;
+}
+.wMore input[type="file"],
+.wMore audio,
+#wave5 {
+  display: block;
+  width: 100%;
+  margin-block: 14px;
+}
+.wGrid,
+.choices5,
+.preview5 {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+  margin: 14px 0;
+}
+.wGrid > *,
+.choices5 article {
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  padding: 14px;
+  min-width: 0;
+}
+.wGrid strong,
+.choices5 strong {
+  display: block;
+  font-weight: 700;
+  color: var(--jade);
+}
+.wGrid small {
+  display: block;
+}
+.choices5 details {
+  font-size: 0.88rem;
+  margin-bottom: 1rem;
+}
+.wGrid button {
+  margin-top: 0.5rem;
+}
+.preview5 {
+  grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+  align-items: start;
+}
+.shot5 {
+  border-radius: 20px;
+  overflow: hidden;
+  background: #113e3d;
+  color: white;
+  min-width: 0;
+}
+#plane5 {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.status5 {
+  padding: 14px 18px 2px;
+  font-size: 0.92rem;
+}
+#clock5 {
+  font-variant-numeric: tabular-nums;
+  font-family: monospace;
+}
+#playhead5 {
+  width: calc(100% - 36px);
+  padding: 0;
+  margin: 3px 18px 14px;
+  accent-color: var(--gold);
+}
+.description5 {
+  padding-inline: 6px;
+  min-width: 0;
+}
+.description5 h4,
+.description5 p {
+  margin: 10px 0;
+}
+#caption5 {
+  border-right: 3px solid #cc8738;
+  padding-right: 12px;
+  font-weight: 700;
+  color: var(--jade);
+}
+#performance5 {
+  display: block;
+  margin-block: 12px;
+  line-height: 1.85;
+}
+.legend5 {
+  color: var(--soft);
+  font-size: 0.91rem;
+}
+.buttons5 {
+  justify-content: flex-start;
+}
+#workControls .incheck {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.94rem;
+}
+.incheck input[type="checkbox"] {
+  width: 20px;
+  flex-shrink: 0;
+}
+.wCall {
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: #fff2d8;
+  color: #6a3f16;
+}
+@media (max-width: 840px) {
+  .preview5 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .description5 {
+    padding: 0;
+  }
+  .buttons5 button {
+    padding: 8px 12px;
+  }
+}

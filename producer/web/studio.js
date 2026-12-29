@@ -105,6 +105,7 @@ function editor(s, imported = false) {
     field("seconds").value = b.seconds;
   }
   restoreExtras(b);
+  loadControls5(b);
   preview();
 }
 function example(topic, cat) {
@@ -261,6 +262,7 @@ function renderPlan(s, readonly = false) {
           ' لوحة</p><button type="button" id="toStoryboard">انتقل إلى المعالجة</button>',
       ) +
       "</aside></div>" +
+      studio5Card(s, active && s.status === "WAITING_USER") +
       directorCard(s, active && s.status === "WAITING_USER") +
       '<div class="layout"><div class="stack">';
   html += extras(s);
@@ -383,6 +385,7 @@ function renderPlan(s, readonly = false) {
         "</div>",
     );
   $("plan").innerHTML = html + "</aside></div>";
+  wire5(s);
   if ($("toStoryboard")) $("toStoryboard").onclick = () => focusRow("director");
   if ($("scope"))
     $("scope").onchange = () => {
@@ -472,7 +475,8 @@ form.addEventListener("submit", (ev) => {
   b.yemeni = Number(b.yemeni ?? 15);
   b.religious = field("religious").checked;
   gather(b);
-  command(editing ? "revise" : "create", { brief: b });
+  const unlock = readControls5(b);
+  if (unlock) command(editing ? "revise" : "create", { brief: b, unlock });
 });
 $("plan").onclick = async (ev) => {
   const a = ev.target.closest("button")?.dataset.action;
@@ -553,6 +557,7 @@ async function init() {
         "</div></details>",
     );
     addSections();
+    initWorkbench();
     addStoryLab();
     $("elephant").onclick = () => example("أصحاب الفيل", "quran");
     $("garden").onclick = () => example("أصحاب الجنة في سورة القلم", "quran");

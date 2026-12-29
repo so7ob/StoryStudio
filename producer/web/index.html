@@ -11,6 +11,9 @@
     <script src="/director.js" defer></script>
     <script src="/reading.js" defer></script>
     <script src="/studio-plus.js" defer></script>
+    <link rel="stylesheet" href="/workbench.css" />
+    <script src="/preview.js" defer></script>
+    <script src="/workbench.js" defer></script>
     <script src="/studio.js" defer></script>
   </head>
   <body>
@@ -56,7 +59,7 @@
             >ماذا يحدث في القصة؟ <small>اختياري</small>
             <textarea
               name="idea"
-              maxlength="600"
+              maxlength="18000"
               rows="3"
               placeholder="مثلاً، وعدت مريم أن تحفظ آخر رغيف، ثم عرض عليها تاجر ضعف ثمنه."
             ></textarea>
@@ -89,6 +92,7 @@
             ><input type="checkbox" name="religious" />تحتوي القصة على مادة دينية تتطلب التوثيق من المكتبة
             الزيدية</label
           >
+          <details id="workControls" class="group"></details>
           <details id="more">
             <summary>الجمهور واللغة وخيارات السرد <span id="defaults"></span></summary>
             <div class="grid">
@@ -187,10 +191,10 @@
           </div>
         </form>
         <details class="card demo" id="caseList">
-          <summary>مختبر القصص · جرّب ١٨ طلبًا مختلفًا</summary>
+          <summary>مختبر القصص · جرّب ٢٧ طلبًا مختلفًا</summary>
           <p>
-            جرّب «باب الدكان» بالفِكَر الثلاث وقارن النتائج. يملأ الاختيار طلبًا واحدًا مكان المدخلات الحالية
-            ويترك لك بدء التجربة.
+            جرّب «رنّة الفجر» في ٧٥ لوحة أو «باب الدكان» بالفِكَر الثلاث وقارن النتائج. يملأ الاختيار طلبًا
+            واحدًا مكان المدخلات الحالية ويترك لك بدء التجربة.
           </p>
           <div class="caseForm">
             <label>قصة التجربة<select id="caseChoice"></select></label>
@@ -203,9 +207,7 @@
       </section>
       <section id="plan" hidden aria-live="polite"></section>
       <section id="archive" hidden></section>
-      <footer>
-        استوديو الحكاية　 /　مرحلة التخطيط فقط　 ·　لا بحث حي أو توليد وسائط أو نشر في هذه النسخة
-      </footer>
+      <footer>استوديو الحكاية　 /　مرحلة التخطيط فقط　 ·　معاينات تخطيطية فقط دون بحث حي أو نشر</footer>
     </main>
     <dialog id="confirm">
       <h2>إغلاق الخطة الحالية؟</h2>
