@@ -47,14 +47,21 @@ class Scripted:
                 s.update(line=row['text'],beat='تجربة',refs=[f['ref'] for f in base['facts']])
             if agent=='A05':
                 s.update(delivery='تجربة',duration_ms=1000,pause_ms=0,pronunciation='تجربة')
+                if base['locked']:
+                    b=base['locked'][i]
+                    s.update(duration_ms=b['clock'][1]-b['clock'][0],
+                             pause_ms=sum(m['to']-m['from'] for m in b['moments'] if not m['text']))
             if agent=='A06':
                 s.update(image='تجربة',action='تجربة',gaze='تجربة',hide='تجربة',
                          host='يمين',gesture='تجربة',cue_ms=50)
+                if base['locked']:
+                    b=base['locked'][i]
+                    s.update(host=b['position'] or 'غائب',gesture=b['gesture'])
             if agent=='A07':
                 s.update(continuity='تجربة')
             if agent=='A08':
-                s.update(description='رسم اختباري',background='#123456',
-                         layers=[dict(subject='اختبار',fill='#fedcba',stroke='none',width=0,
+                s.update(description='رسم اختباري',background='#aabbcc',
+                         layers=[dict(subject='اختبار',fill='#112233',stroke='none',width=0,
                                  path=f'M {j*90} 90 L {j*90+50} 100 L {j*90+30} 200 Z',
                                  start_ms=0,end_ms=0) for j in range(8)])
             if agent=='A09':
@@ -150,6 +157,7 @@ class Chain(unittest.TestCase):
         with self.assertRaises(Conflict):
             send(self.m)
         send(self.m,'pause')
+        self.assertTrue(self.m.crew.view()['pause'])
         self.mock.wait.set()
         self.assertEqual(wait(self.m)['status'],'PAUSED')
         send(self.m,'continue')

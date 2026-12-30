@@ -15,10 +15,13 @@ class Tests(unittest.TestCase):
         self.assertEqual({p.stem for p in files}, {
             "art_director", "evidence_reviewer", "release_reviewer", "scene_director",
             "series_editor", "source_reader", "story_writer", "video_editor", "voice_director", "producer",
+            "a02_ziydia", "a03_evidence", "a04_script", "a05_voice", "a06_boards",
+            "a07_continuity", "a08_illustration", "a09_arabic", "a10_edit", "a11_critic",
         })
         for p in files:
             x=tomllib.loads(p.read_text(encoding='utf-8'))
             self.assertEqual(x['name'],p.stem)
+            self.assertEqual((x['model'], x['model_reasoning_effort']), ('gpt-6.3-astra','max'))
             self.assertTrue(x['description'] and x['developer_instructions'])
     def test_invalid_ref(self):
         self.d['scenes'][0]['refs']=['missing']

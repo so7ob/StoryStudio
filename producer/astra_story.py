@@ -158,6 +158,9 @@ def run(manager,state,stamp,event):
                     validate_answer(schema,result)
                     validate(result)
                 except Blocked as bad:
+                    if hasattr(bad, "detail"):
+                        row["diagnostic"] = dict(bad.detail, agent="A01", stage=phase,
+                                                 repairable=not attempt and bool(state["brief"]["retries"]))
                     if attempt or not state["brief"]["retries"]:
                         raise
                     row["error"]="contract"
@@ -201,7 +204,9 @@ def replay(info):
             except Blocked as bad:
                 check(not row["accepted"] and row["error"]=="contract" and not attempt
                       and trace["context"]["brief"]["retries"])
-                data=dict(original=data,fix=str(bad))
+                # Before field diagnostics the public error itself was part of the next digest.
+                fix = str(bad) if "diagnostic" in row else getattr(bad, "legacy", None) or str(bad)
+                data=dict(original=data,fix=fix)
                 continue
             check(row["accepted"] and not row["error"])
             return row["reply"]

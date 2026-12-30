@@ -13,6 +13,8 @@ from .permissions import authority_report
 from .planning import allocate
 from .timeline import tracks
 
+GENERAL_CAUTION = "أي تفصيل غير موثّق في القصة"
+
 
 def alternatives(ctx, read, choice):
     ideas={v["code"]:v for v in read["ideas"]}
@@ -40,7 +42,7 @@ def card(k,begin,x,beat,design,b,n):
     result=dict(id=f"B{k:03}",scene=f"S{beat['stage']:02}",order=k,role=x["role"],
         why=beat["purpose"],text=speech,keywords=x["sync"].split(),meaning=x["meaning"],
         purpose=beat["purpose"],relation=x["relation"],cast=x["cast"],location=x["location"],
-        prop=x["prop"],action=x["visual"],hide=design["caution"] if k<design["reveal"] else "أي تفصيل غير موثّق في القصة",
+        prop=x["prop"],action=x["visual"],hide=design["caution"] if k<design["reveal"] else GENERAL_CAUTION,
         size=SHOTS[x["shot"]][0],angle=x["angle"],composition=p["composition"] if side else "المشهد وحده",
         focus=x["focus"],light=x["light"],state=x["state"],face=x["face"],body=x["body"],
         gaze=x["gaze"],viewer=x["state"],host=host,position=side,gesture=x["gesture"],

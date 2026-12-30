@@ -99,3 +99,21 @@ class ResearchTests(unittest.TestCase):
         with self.assertRaisesRegex(Blocked, 'كل واقعة'):
             self.run03(a, lambda *args: dict(answer(*args), decisions=[]))
         self.assertFalse(self.run03(a, lambda *args: dict(answer(*args), source='uncertain'))['supported'])
+
+    def test_unknown_edition_can_only_hold_and_hadith_needs_assessment(self):
+        def uncertain(*args):
+            result=answer(*args)
+            if 'edition' in result:
+                result.update(edition='', verdict='hold', exclusions=['الطبعة غير مقروءة'],facts=[])
+            return result
+        source=research.discover(self.ctx,uncertain,self.note,self.root,'hold',self.opts,
+                                 partial(live.search,factory=Page),self.read)
+        self.assertEqual(source['proposed']['verdict'],'hold')
+        def missing(*args):
+            result=answer(*args)
+            if 'facts' in result:
+                result['facts'][0].update(kind='hadith',assessment='')
+            return result
+        with self.assertRaisesRegex(Blocked,'assessment'):
+            research.discover(self.ctx,missing,self.note,self.root,'missing',self.opts,
+                              partial(live.search,factory=Page),self.read)

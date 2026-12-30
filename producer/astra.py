@@ -1,4 +1,5 @@
 """Strict A01 transport over Codex App Server stdio. No model or API-key fallback."""
+import hashlib
 import json
 import os
 import queue
@@ -7,6 +8,8 @@ import subprocess
 import tempfile
 import threading
 import time
+
+from .validation import Blocked, EmptyAllowed, TransportError, validate_answer
 
 MODEL = "gpt-6.3-astra"
 EFFORT = "max"
@@ -18,11 +21,7 @@ EVENTS = {
     "thread/tokenUsage/updated", "thread/settings/updated", "account/updated",
 }
 TEXT = {"type": "string"}
-OPTIONAL_TEXT = {"type": "string"}  # Only silent moments and offscreen gestures.
-
-
-class Blocked(RuntimeError):
-    """A public message that never contains an account, prompt or raw service error."""
+OPTIONAL_TEXT = EmptyAllowed(type="string")
 
 
 class CatalogMiss(Blocked):
@@ -42,40 +41,21 @@ def enum(options):
     return dict(type="string", enum=list(options))
 
 
-def validate_answer(schema, value):
-    if schema["type"] == "integer":
-        check(type(value) is int, "أعاد Astra رقمًا غير صالح.")
-        return
-    if schema["type"] == "array":
-        check(isinstance(value, list) and len(value) <= 480, "قائمة غير صالحة من Astra.")
-        for item in value:
-            validate_answer(schema["items"], item)
-        return
-    if schema["type"] == "string":
-        check(
-            isinstance(value, str) and (value.strip() or schema is OPTIONAL_TEXT and value == "") and len(value) <= 2200
-            and ("enum" not in schema or value in schema["enum"]),
-            "أرسل Astra قيمة غير متوقعة أو فارغة.",
-        )
-        return
-    check(isinstance(value, dict) and set(value) == set(schema["properties"]),
-          "لم يُرجع Astra الحقول المطلوبة كاملة.")
-    for key, child in schema["properties"].items():
-        validate_answer(child, value[key])
-
-
 def identity(data, required=False):
     for key, expected in (
         ("model", MODEL), ("modelProvider", "openai"), ("reasoningEffort", EFFORT),
         ("effort", EFFORT),
     ):
         if (required and key != "effort") or data.get(key) is not None:
-            check(data.get(key) == expected, "لم تؤكد الجلسة gpt-6.3-astra بجهد max من OpenAI.")
+            if data.get(key) != expected:
+                raise TransportError("identity", "لم تؤكد الجلسة gpt-6.3-astra بجهد max من OpenAI.",
+                                     expected, "mismatch")
 
 
 class Astra:
     name = NAME
     provider = PROVIDER
+    turn_timeout = 720
 
     def __init__(self):
         self.proc = None
@@ -160,8 +140,9 @@ class Astra:
 
     def _account(self):
         profile = self.call("account/read", {"refreshToken": False}).get("account") or {}
-        check(profile.get("type") == "chatgpt",
-              "سجّل الدخول إلى Codex بحساب ChatGPT للمستخدم نفسه. لا تُقبل مفاتيح API.")
+        if profile.get("type") != "chatgpt":
+            raise TransportError("auth", "سجّل الدخول إلى Codex بحساب ChatGPT للمستخدم نفسه. لا تُقبل مفاتيح API.",
+                                 "chatgpt", "unverified")
 
     def _catalog(self):
         # The picker can omit an available model. Listing does not grant
@@ -228,10 +209,17 @@ class Astra:
         self.proc.stdin.flush()
 
     def _notify(self, method, p):
-        check(method != "model/rerouted", "أعلن Codex تغيير النموذج. رُفضت النتيجة ولم يُستخدم بديل.")
-        check(method != "error", "أبلغ Codex عن خطأ. لم نستبدل النموذج.")
+        if method == "model/rerouted":
+            raise TransportError("rerouted", "أعلن Codex تغيير النموذج. رُفضت النتيجة ولم يُستخدم بديل.",
+                                 MODEL, "rerouted")
+        if method == "error":
+            code = (p.get("error") or {}).get("codexErrorInfo")
+            if code in ("usageLimitExceeded", "rateLimitExceeded"):
+                raise TransportError("quota", "بلغ الحساب حد الاستخدام. راجع الحصة قبل الاستئناف.")
+            raise Blocked("أبلغ Codex عن خطأ. لم نستبدل النموذج.")
         if method == "account/updated" and "authMode" in p:
-            check(p["authMode"] == "chatgpt", "تغيّر نوع الحساب أثناء المعالجة.")
+            if p["authMode"] != "chatgpt":
+                raise TransportError("auth", "تغيّر نوع الحساب أثناء المعالجة.", "chatgpt", "changed")
         if method == "thread/settings/updated":
             identity(p["threadSettings"])
         if method not in ("item/started", "item/completed", "turn/completed", "thread/tokenUsage/updated"):
@@ -292,7 +280,7 @@ class Astra:
         tid = result["turn"]["id"]
         check(tid and tid not in self.previous_ids, "معرّف الطلب مفقود أو مكرر.")
         self.previous_ids.add(tid)
-        until = time.monotonic() + 720
+        until = time.monotonic() + self.turn_timeout
         while tid not in self.completed:
             self.recv(until)
             check(not self.completed or tid in self.completed, "وصل إتمام طلب مختلف.")
@@ -300,7 +288,7 @@ class Astra:
         # and changed account/settings even when notifications trail completion.
         self._account()
         check(tid in self.messages, "لم تصل إجابة تحمل معرّف الطلب نفسه.")
-        value = json.loads(self.messages.pop(tid))
+        raw = self.messages.pop(tid)
         # The workflow validates after recording the receipt, including on repair.
         turn = self.completed.pop(tid)
         self.receipt = {
@@ -308,4 +296,8 @@ class Astra:
             "requested_model": params["model"], "requested_effort": params["effort"],
             "rerouted": False, "usage": self.usage.pop(tid, {}),
         }
-        return value
+        try:
+            return json.loads(raw)
+        except (ValueError, RecursionError):
+            self.receipt["invalid_json_sha256"] = hashlib.sha256(raw.encode()).hexdigest()
+            raise TransportError("invalid_json", "تعذّر تحليل رد Astra.", "JSON", "text") from None

@@ -12,26 +12,29 @@
   const scrub = el("scrub"), note = el("notice");
   const audio = new Audio();
   let t=0, anchor=0, playing=false, raf=0, recorder=null, voiceURL=null;
-  let ctx, destination, audioReady=false, last=-1, aborted=false;
+  let encoding=false, ctx, destination, audioReady=false, last=-1, aborted=false;
   const fmt = ms => (ms/1000).toFixed(2);
   el("filmTitle").textContent=film.title;
   scrub.max=film.duration;
   const paths=list.map(x=>x.art.layers.map(layer=>new Path2D(layer.path)));
+  const initial=list.map(x=>x.art.layers.map(l=>l.initial_path?new Path2D(l.initial_path):null));
   const pos = ms => ms>=film.duration ? list.length-1 : list.findIndex(x=>x.end>ms);
   function bubble(cue, side) {
     if (!cue || !cue.text || !el("captions").checked) return;
     const words = cue.text.split(/\s+/u);
+    const split = cue.break_before ? words.indexOf(cue.break_before) : -1;
     let size=30, lines, width;
     const font=()=>{g.font="bold "+size+"px Story, Tahoma, sans-serif";};
     do {
       font(); lines=[""];
-      for (const w of words) {
+      for (const [i,w] of words.entries()) {
+        if(i===split && i>0) lines.push("");
         const next=(lines.at(-1)+" "+w).trim();
         if (g.measureText(next).width>835 && lines.at(-1)) lines.push(w);
         else lines[lines.length-1]=next;
       }
       width=Math.max(...lines.map(line=>g.measureText(line).width));
-      if ((lines.length<=2 && width<=835) || size<=16) break;
+      if ((lines.length<=2 && lines.length*size*1.48+16<=94 && width<=835) || size<=16) break;
       size-=2;
     } while(true);
     const w=Math.min(900,width+52), h=lines.length*size*1.48+16;
@@ -57,7 +60,7 @@
     g.fillStyle=row.art.background;g.fillRect(0,0,960,540);
     row.art.layers.forEach((l,i)=>{
       if (l.start_ms>at || (l.end_ms && l.end_ms<=at)) return;
-      const p=paths[j][i];
+      const p=initial[j][i] && at<l.reveal_ms ? initial[j][i] : paths[j][i];
       if (l.fill!=="none"){g.fillStyle=l.fill;g.fill(p);}
       if (l.stroke!=="none"&&l.width){g.lineWidth=l.width;g.lineJoin="round";g.strokeStyle=l.stroke;g.stroke(p);}
     });
@@ -80,14 +83,22 @@
     if (recorder?.state==="recording") recorder.stop();
   }
   function seek(ms){
-    if (recorder) return;
+    if (recorder||encoding) return;
     halt();draw(ms);
     if (audioReady) audio.currentTime=t/1000;
   }
   function tick(now){
     if (!playing) return;
     draw(audioReady && !audio.ended ? audio.currentTime*1000 : now-anchor);
-    if(t>=film.duration) halt();else raf=requestAnimationFrame(tick);
+    if(t>=film.duration) {
+      if(recorder?.state==="recording"){
+        // Stopping during the final draw can discard the pending canvas capture.
+        const current=recorder;
+        current.stream.getVideoTracks()[0]?.requestFrame?.();
+        playing=false;
+        setTimeout(()=>{if(recorder===current)halt();},80);
+      } else halt();
+    } else raf=requestAnimationFrame(tick);
   }
   async function play(){
     if (t>=film.duration) draw(0);
@@ -124,12 +135,79 @@
     for(const fx of row.effects) p.append(" · "+fx.sound+" "+fmt(row.start+fx.at_ms));
     el("outline").append(p);
   }
+  // Silent exports use the story clock. Real-time canvas capture may drop a
+  // short gesture or the closing shot when a software encoder falls behind.
+  async function silentWebM(config){
+    const bytes=(n,length)=>{
+      const out=new Uint8Array(length);
+      for(let i=length-1;i>=0;i--){out[i]=n%256;n=Math.floor(n/256);}
+      if(n)throw Error();
+      return out;
+    };
+    const uint=n=>bytes(n,Math.max(1,Math.ceil(Math.log2(n+1)/8)));
+    const element=(id,...data)=>{
+      const body=new Blob(data);
+      let n=1;
+      while(body.size>=2**(7*n)-1)n++;
+      return new Blob([uint(id),bytes(2**(7*n)+body.size,n),body]);
+    };
+    const number=(id,v)=>element(id,uint(v));
+    const header=element(0x1a45dfa3,number(0x4286,1),number(0x42f7,1),number(0x42f2,4),
+      number(0x42f3,8),element(0x4282,"webm"),number(0x4287,2),number(0x4285,2));
+    const duration=new DataView(new ArrayBuffer(8));
+    duration.setFloat64(0,film.duration);
+    const info=element(0x1549a966,number(0x2ad7b1,1000000),element(0x4489,duration),
+      element(0x4d80,"StoryStudio"),element(0x5741,"StoryStudio"));
+    const tracks=element(0x1654ae6b,element(0xae,number(0xd7,1),number(0x73c5,1),
+      number(0x83,1),number(0x9c,0),element(0x86,"V_VP8"),number(0x23e383,40000000),
+      element(0xe0,number(0xb0,screen.width),number(0xba,screen.height))));
+    const clusters=[];
+    let blocks=[], start=0, count=0, failed=false;
+    const closeCluster=()=>{
+      if(blocks.length)clusters.push(element(0x1f43b675,number(0xe7,start),...blocks));
+      blocks=[];
+    };
+    const encoder=new VideoEncoder({
+      error:()=>{failed=true;},
+      output:chunk=>{
+        const key=chunk.type==="key", ms=chunk.timestamp/1000;
+        if(ms!==count*40 || (!count&&!key) || (!key&&ms-start>32767)){failed=true;return;}
+        if(key){closeCluster();start=ms;}
+        const packet=new Uint8Array(chunk.byteLength);
+        chunk.copyTo(packet);
+        // SimpleBlock with track one and a signed millisecond offset.
+        blocks.push(element(0xa3,bytes(0x81,1),bytes(ms-start,2),bytes(key?0x80:0,1),packet));
+        count++;
+      }
+    });
+    try{
+      encoder.configure(config);
+      for(let ms=0;ms<film.duration;ms+=40){
+        if(aborted || failed)throw Error();
+        draw(ms);
+        const frame=new VideoFrame(screen,{timestamp:ms*1000,duration:Math.min(40,film.duration-ms)*1000});
+        try{encoder.encode(frame,{keyFrame:ms%2000===0});}finally{frame.close();}
+        if(encoder.encodeQueueSize>=8)await encoder.flush();
+        if(ms%400===0)await new Promise(resolve=>setTimeout(resolve,0));
+      }
+      await encoder.flush();
+      if(failed || aborted || count!==Math.ceil(film.duration/40))throw Error();
+      closeCluster();draw(film.duration);
+      return new Blob([header,element(0x18538067,info,tracks,...clusters)],{type:"video/webm"});
+    }finally{if(encoder.state!=="closed")encoder.close();}
+  }
+  function downloadVideo(blob){
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement("a");a.href=url;
+    a.download="StoryStudio-draft."+(blob.type.includes("mp4")?"mp4":"webm");a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+  }
   const lock=value=>["play","scrub","back","forward","captions","record","voice"].forEach(k=>el(k).disabled=value);
   document.addEventListener("visibilitychange",()=>{
-    if(document.hidden && recorder){aborted=true; halt();}
+    if(document.hidden && (recorder||encoding)){aborted=true; halt();}
   });
   el("record").onclick=async()=>{
-    if(recorder)return;
+    if(recorder||encoding)return;
     seek(0);lock(true);aborted=false;
     let stream;
     const cleanup=()=>{
@@ -137,6 +215,18 @@
       recorder=null; lock(false);
     };
     try{
+      const config={codec:"vp8",width:screen.width,height:screen.height,framerate:25,
+                    bitrate:5000000,latencyMode:"quality"};
+      if(!audioReady && window.VideoEncoder && window.VideoFrame &&
+          (await VideoEncoder.isConfigSupported(config)).supported){
+        encoding=true;
+        note.textContent="يجري ترميز الفيديو الصامت إطارًا بإطار…";
+        try{
+          downloadVideo(await silentWebM(config));
+          note.textContent="اكتمل تسجيل نسخة المراجعة الصامتة.";
+        }finally{encoding=false;cleanup();}
+        return;
+      }
       const type=["video/webm;codecs=vp9,opus","video/webm","video/mp4"].find(m=>MediaRecorder.isTypeSupported(m));
       if(!type) throw Error();
       stream=screen.captureStream(25);
@@ -156,10 +246,7 @@
       recorder.onerror=()=>{aborted=true;halt();};
       recorder.onstop=()=>{
         if(!aborted && chunks.length && t===film.duration){
-          const url=URL.createObjectURL(new Blob(chunks,{type}));
-          const a=document.createElement("a");a.href=url;
-          a.download="StoryStudio-draft."+(type.includes("mp4")?"mp4":"webm");a.click();
-          setTimeout(()=>URL.revokeObjectURL(url),60000);
+          downloadVideo(new Blob(chunks,{type}));
           note.textContent="انتهى تسجيل نسخة المراجعة. افحص الفيديو والصوت قبل أي استخدام.";
         } else note.textContent="انقطع التسجيل. أعد المحاولة مع إبقاء الصفحة ظاهرة.";
         cleanup();
@@ -174,5 +261,6 @@
       note.textContent="تعذّر التسجيل في هذا المتصفح. تظل المشاهدة متاحة.";
     }
   };
-  draw(0);document.fonts.ready.then(()=>draw(t));
+  await document.fonts.load("bold 30px Story", "حكاية");
+  draw(0);
 })().catch(e=>{document.getElementById("filmTitle").textContent=e.message;});

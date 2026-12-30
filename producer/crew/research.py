@@ -2,17 +2,18 @@
 from types import SimpleNamespace
 from ziydia_live import __main__ as live
 from ziydia_live.core import fingerprint, normalized, link, BOOK, AUTHOR, records
-from ..astra import TEXT, obj, enum, check, Blocked
+from ..validation import expect
+from ..astra import TEXT, OPTIONAL_TEXT, obj, enum, check, Blocked
 from .model import array
 
 LOOKUP = obj(dict(terms=array(TEXT), scope=enum(['tafsir', 'all']), rationale=TEXT))
 SOURCE = obj(dict(
-    verdict=enum(['candidate', 'hold']), title=TEXT, author=TEXT, edition=TEXT,
-    affiliation=TEXT, attribution=TEXT, exclusions=array(TEXT),
+    verdict=enum(['candidate', 'hold']), title=OPTIONAL_TEXT, author=OPTIONAL_TEXT, edition=OPTIONAL_TEXT,
+    affiliation=OPTIONAL_TEXT, attribution=OPTIONAL_TEXT, exclusions=array(TEXT),
     facts=array(obj(dict(claim=TEXT, kind=enum(['quran','tafsir','hadith','history','comment']),
-                         speaker=TEXT, locator=TEXT, assessment=TEXT, meaning=TEXT)))))
+                         speaker=TEXT, locator=TEXT, assessment=OPTIONAL_TEXT, meaning=TEXT)))))
 REVIEW = obj(dict(
-    author=TEXT, edition=TEXT, basis=TEXT, source=enum(['zaydi_verified','uncertain','reject']),
+    author=OPTIONAL_TEXT, edition=OPTIONAL_TEXT, basis=TEXT, source=enum(['zaydi_verified','uncertain','reject']),
     context=TEXT, decisions=array(obj(dict(ref=TEXT, decision=enum(['accept','reject','uncertain']),
                                          reason=TEXT))), verdict=enum(['sufficient','hold'])))
 
@@ -83,10 +84,20 @@ def discover(ctx, ask, note, folder, case, opts, search=live.search, reader=live
                  'للقرآن اذكر السورة والآيات وافصل التفسير، وللحديث بيّن الدرجة وصاحب الحكم '
                  'أو عدم العثور عليه. عند غياب الأصل أو غموض النسبة اختر hold وبيّن الاستبعادات.',
                  dict(ctx, evidence=raw, location=proof['location']), SOURCE)
+    if result['verdict'] == 'candidate':
+        for field in ('title', 'author', 'edition', 'affiliation', 'attribution'):
+            expect(result[field], field, 'evidence', 'non-empty string', result[field],
+                   'يلزم توثيق بيانات المرشح ونسبته.')
+    else:
+        expect(result['exclusions'], 'exclusions', 'evidence', 'non-empty array',
+               result['exclusions'], 'بيّن سبب تعليق المصدر.')
     check(normalized(result['author']) == normalized(proof['name']) or result['verdict']=='hold',
           'اسم المؤلف غير مطابق لبطاقة المكتبة.')
     check(len(result['facts']) <= 40, 'قسّم الوقائع إلى موضوع أدق.')
     for n, fact in enumerate(result['facts'], 1):
+        if fact['kind'] == 'hadith':
+            expect(fact['assessment'], f'facts[{n-1}].assessment', 'evidence', 'non-empty string',
+                   fact['assessment'], 'عيّن صاحب الحكم على الحديث أو بيّن عدم العثور عليه.')
         fact['ref'] = f'F{n:03}'
     return dict(case=case, search=hit, reading=proof, proposed=result, near=opts['near'])
 
@@ -106,6 +117,10 @@ def audit(ctx, source, ask, note, folder, reader=live.read):
                      'لكل ref وحده. ارفض ما لا يسنده النص أو تعارض أو اختلط بقول منقول. '
                      'لا تختر sufficient إن غاب أصل الحكاية أو احتجت سياقًا آخر.',
                      dict(ctx, evidence=raw, location=proof['location'], candidates=facts), REVIEW)
+    if assessment['source']=='zaydi_verified' or assessment['verdict']=='sufficient':
+        for field in ('author','edition'):
+            expect(assessment[field], field, 'evidence', 'non-empty string', assessment[field],
+                   'يلزم اسم المؤلف والطبعة لقبول الدليل.')
     decisions = assessment['decisions']
     check(sorted(x['ref'] for x in decisions) == sorted(x['ref'] for x in facts),
           'يجب تدقيق كل واقعة مرة واحدة.')
